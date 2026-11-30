@@ -1,0 +1,51 @@
+// Servidor local para testes: arquivos estáticos + uma imitação do Apps Script em /mock/exec.
+// node tools/serve.mjs [porta]
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const port = Number(process.argv[2] || 5190);
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const TOKEN = 'teste';
+const sheet = { Treinos: new Map(), Series: new Map(), Corridas: new Map(), Rotinas: new Map(), Exercicios: new Map() };
+
+function mock(req, res, url) {
+  const send = obj => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(obj)); };
+  if (req.method === 'GET') {
+    if (url.searchParams.get('token') !== TOKEN) return send({ ok: false, error: 'Chave inválida' });
+    const since = Number(url.searchParams.get('since') || 0);
+    const data = {};
+    for (const [t, m] of Object.entries(sheet)) data[t] = [...m.values()].filter(r => r._sync > since).map(({ _sync, ...r }) => r);
+    return send({ ok: true, serverTime: Date.now(), data });
+  }
+  let body = '';
+  req.on('data', c => { body += c; });
+  req.on('end', () => {
+    const b = JSON.parse(body);
+    if (b.token !== TOKEN) return send({ ok: false, error: 'Chave inválida' });
+    const now = Date.now();
+    for (const op of b.ops) {
+      const row = { ...op.row, _sync: now };
+      if (row.excluido === true) row.excluido = 'sim';
+      if (row.itens && typeof row.itens === 'object') row.itens = JSON.stringify(row.itens);
+      sheet[op.table].set(row.id, row);
+    }
+    console.log(`[mock] ${b.ops.length} op(s):`, Object.fromEntries(Object.entries(sheet).map(([k, m]) => [k, m.size])));
+    send({ ok: true, serverTime: now });
+  });
+}
+
+createServer(async (req, res) => {
+  const url = new URL(req.url, `http://localhost:${port}`);
+  if (url.pathname === '/mock/exec') return mock(req, res, url);
+  if (url.pathname === '/mock/sheet') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(Object.fromEntries(Object.entries(sheet).map(([k, m]) => [k, [...m.values()]])))); }
+  let p = normalize(decodeURIComponent(url.pathname)).replace(/^[\\/]+/, '');
+  if (!p || p.endsWith('/') || p.endsWith('\\')) p += 'index.html';
+  try {
+    const data = await readFile(join(root, p));
+    res.writeHead(200, { 'Content-Type': TYPES[extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.end(data);
+  } catch { res.writeHead(404); res.end('not found'); }
+}).listen(port, () => console.log(`http://localhost:${port}`));
