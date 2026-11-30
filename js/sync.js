@@ -7,7 +7,9 @@ let status = { state: 'idle', msg: '' };
 let statusListeners = [];
 let timer;
 
-export function config() { return lsGet('cfg', {}); }
+// Com várias contas Google logadas, a URL copiada vem com /u/1/ — e essa versão não abre sem login.
+export function cleanUrl(url) { return String(url || '').trim().replace(/\/macros\/u\/\d+\//, '/macros/'); }
+export function config() { const c = lsGet('cfg', {}); return c.url ? { ...c, url: cleanUrl(c.url) } : c; }
 export function isConfigured() { const c = config(); return !!(c.url && c.token); }
 export function getStatus() { return { ...status, pending: db.pendingCount(), last: db.getMeta('lastSyncAt') }; }
 export function onStatus(fn) { statusListeners.push(fn); }
@@ -59,7 +61,7 @@ export function sync() {
 export function resetSince() { db.setMeta('serverSince', 0); }
 
 export async function testConnection(url, token) {
-  const u = new URL(url); u.searchParams.set('token', token); u.searchParams.set('since', String(Date.now() + 864e5));
+  const u = new URL(cleanUrl(url)); u.searchParams.set('token', token); u.searchParams.set('since', String(Date.now() + 864e5));
   const res = await fetch(u, { redirect: 'follow' });
   const text = await res.text();
   let data; try { data = JSON.parse(text); } catch { throw new Error('A URL não respondeu como o script. Ela precisa terminar em /exec e o acesso deve ser "Qualquer pessoa".'); }

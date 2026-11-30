@@ -1,5 +1,5 @@
 // Service worker: deixa o app abrir sem internet. Troque VERSION a cada publicação.
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.0.1';
 const CACHE = 'treino-' + VERSION;
 const SHELL = [
   './', 'index.html', 'app.css', 'manifest.webmanifest',

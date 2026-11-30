@@ -66,7 +66,8 @@ function gerarLink() {
   var token = PropertiesService.getScriptProperties().getProperty('TOKEN') || setup();
   var r = ui.prompt('Link de conexão', 'Cole a URL do App da Web (a que termina em /exec):', ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK) return;
-  var exec = r.getResponseText().trim();
+  // com várias contas logadas a URL vem com /u/1/, que não abre sem login
+  var exec = r.getResponseText().trim().replace(/\/macros\/u\/\d+\//, '/macros/');
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(exec)) { ui.alert('Essa URL não parece certa. Ela começa com https://script.google.com/ e termina em /exec.'); return; }
   var link = APP_URL + '#/conectar?url=' + encodeURIComponent(exec) + '&token=' + encodeURIComponent(token);
   var html = HtmlService.createHtmlOutput(

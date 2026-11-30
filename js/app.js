@@ -5,7 +5,7 @@ import * as V from './views.js';
 import { renderSession, initRestBar } from './session.js';
 import { $, $$, lsGet, debounce } from './util.js';
 
-window.APP_VERSION = '1.0.0';
+window.APP_VERSION = '1.0.1';
 
 window.applyTheme = () => {
   const t = lsGet('cfg', {}).theme || 'auto';
