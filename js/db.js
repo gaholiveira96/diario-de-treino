@@ -23,7 +23,11 @@ export async function open() {
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
+    // outra aba/janela com a versão antiga do app segura o banco e impede a atualização
+    r.onblocked = () => window.dispatchEvent(new CustomEvent('db-blocked'));
   });
+  // se uma versão mais nova abrir em outra aba, esta fecha o banco e recarrega em vez de travá-la
+  idb.onversionchange = () => { idb.close(); location.reload(); };
   const t = tx([...TABLES, 'queue', 'meta']);
   await Promise.all([
     ...TABLES.map(async name => (await req(t.objectStore(name).getAll())).forEach(row => state[name].set(row.id, row))),

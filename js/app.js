@@ -7,7 +7,7 @@ import { renderSession, initRestBar } from './session.js';
 import * as stats from './stats.js';
 import { $, $$, lsGet, debounce } from './util.js';
 
-window.APP_VERSION = "2.1.0";
+window.APP_VERSION = "2.1.1";
 
 window.applyTheme = () => {
   const t = lsGet('cfg', {}).theme || 'auto';
@@ -88,6 +88,7 @@ async function boot() {
   db.onChange(updateFab);
   sync.onStatus(syncDot);
   route();
+  window.__booted = true;
   sync.start();
   syncDot(sync.getStatus());
   if ('serviceWorker' in navigator && location.protocol === 'https:') {

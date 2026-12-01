@@ -1,5 +1,5 @@
 // Service worker: deixa o app abrir sem internet. Troque VERSION a cada publicação.
-const VERSION = 'v2.1.0';
+const VERSION = 'v2.1.1';
 const CACHE = 'treino-' + VERSION;
 const SHELL = [
   './', 'index.html', 'app.css', 'manifest.webmanifest',
@@ -30,7 +30,9 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
   e.respondWith(
     fetch(e.request).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; }
+      // falha momentânea do servidor (ex.: 503 do GitHub): usa a cópia guardada, se houver
+      if (res.status >= 500) return caches.match(e.request, { ignoreSearch: true }).then(r => r || res);
       return res;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html')))
   );

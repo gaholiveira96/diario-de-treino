@@ -19,6 +19,23 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="app.css">
   <script type="module" src="js/app.js"></script>
+  <script>
+    // Rede de segurança: se o app não abrir, explica o que fazer em vez de ficar em "Carregando…".
+    (function () {
+      function help(blocked) {
+        if (window.__booted) return;
+        var m = document.getElementById('main'); if (!m) return;
+        m.innerHTML = '<div class="card" style="margin-top:24px"><b style="font-size:1.1rem">' +
+          (blocked ? 'Feche as outras abas do app' : 'O app demorou para abrir') + '</b><p class="small muted">' +
+          (blocked
+            ? 'Uma versão antiga do Diário de Treino está aberta em outra aba ou janela (por exemplo, no Chrome) e impede a atualização. Feche essa aba e toque em Tentar de novo. Seus dados estão salvos.'
+            : 'Pode ter sido uma falha momentânea da internet. Seus dados estão salvos neste aparelho. Se continuar, feche outras abas do app no Chrome.') +
+          '</p><button class="btn primary block" onclick="location.reload()">Tentar de novo</button></div>';
+      }
+      window.addEventListener('db-blocked', function () { help(true); });
+      setTimeout(function () { help(false); }, 8000);
+    })();
+  </script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
