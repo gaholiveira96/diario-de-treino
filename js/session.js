@@ -2,7 +2,8 @@
 import * as db from './db.js';
 import * as stats from './stats.js';
 import { esc, $, $$, uid, num, nowLocal, todayStr, fmtDate, fmtKg, fmtNum, fmtTon, fmtDuration, e1rm, isWork, SET_TYPES, SET_TYPE_ORDER, lsGet, lsSet, relDay } from './util.js';
-import { toast, modal, confirmBox, promptBox, choose, pickExercise } from './ui.js';
+import { ic } from './util.js';
+import { toast, modal, confirmBox, promptBox, choose, pickExercise, haptic } from './ui.js';
 
 const draftKey = id => 'draft:' + id;
 const dec = v => (v === null || v === undefined || v === '' ? '' : String(v).replace('.', ','));
@@ -125,21 +126,28 @@ function renderRest() {
     if (left <= 0) {
       clearInterval(restTick);
       lsSet('rest', null);
-      bar.innerHTML = `<div class="rest-done">Descanso terminado 💪</div>`;
+      bar.innerHTML = `<div class="rest-done">${ic('zap')} Bora pra próxima série!</div>`;
       bar.classList.add('done');
       try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch { /* */ }
       beep();
       setTimeout(() => { bar.classList.remove('done'); renderRest(); }, 3500);
       return;
     }
-    const pct = Math.max(0, Math.min(100, (left / st.total) * 100));
-    bar.innerHTML = `
-      <div class="rest-prog" style="width:${pct}%"></div>
-      <button class="rest-btn" data-rest="-15">−15</button>
-      <div class="rest-time"><small>Descanso</small>${fmtDuration(left)}</div>
-      <button class="rest-btn" data-rest="15">+15</button>
-      <button class="rest-btn" data-rest="skip">Pular</button>`;
+    const frac = Math.max(0, Math.min(1, left / st.total));
+    const C = 2 * Math.PI * 24;
+    if (!bar.querySelector('.rest-ring')) {
+      bar.innerHTML = `
+        <div class="rest-ring"><svg viewBox="0 0 56 56"><circle class="track" cx="28" cy="28" r="24" fill="none" stroke-width="5"/>
+          <circle class="val" cx="28" cy="28" r="24" fill="none" stroke-width="5" stroke-dasharray="${C.toFixed(1)}"/></svg>${ic('timer')}</div>
+        <div class="rest-main"><small>Descanso</small><span class="rest-time"></span></div>
+        <button class="rest-btn" data-rest="-15" aria-label="Menos 15 segundos">−15</button>
+        <button class="rest-btn" data-rest="15" aria-label="Mais 15 segundos">+15</button>
+        <button class="rest-btn skip" data-rest="skip">Pular</button>`;
+    }
+    bar.querySelector('.val').style.strokeDashoffset = (C * (1 - frac)).toFixed(1);
+    bar.querySelector('.rest-time').textContent = fmtDuration(left);
   };
+  bar.innerHTML = '';
   draw();
   restTick = setInterval(draw, 250);
 }
@@ -173,11 +181,12 @@ export function renderSession(main, nav, id) {
     const idx = b.sets.slice(0, si).filter(x => same(setValues(x))).length;
     const pool = (lt?.sets || []).filter(same);
     const ref = pool[idx] || pool[pool.length - 1];
-    if (warm) return { peso: ref?.peso ?? null, reps: ref?.reps ?? null };
+    if (warm) return { peso: ref?.peso ?? null, reps: ref?.reps ?? null, ref };
     const targetReps = num(String(b.target || '').split(/[-–a]/)[0]);
     return {
       peso: prevSet?.peso ?? (si > 0 ? suggestions(b, si - 1).peso : null) ?? ref?.peso ?? null,
       reps: ref?.reps ?? targetReps ?? prevSet?.reps ?? null,
+      ref,
     };
   };
 
@@ -186,31 +195,42 @@ export function renderSession(main, nav, id) {
     const sug = suggestions(b, si);
     const done = !!s.serieId;
     const typ = SET_TYPES[s.tipo] || SET_TYPES.valida;
+    const workIdx = b.sets.slice(0, si + 1).filter(x => isWork(setValues(x).tipo)).length;
+    const ref = lastOf(b.exId) ? sug.ref : null;
     return `<div class="set ${done ? 'done' : ''} t-${s.tipo}" data-b="${b.key}" data-s="${s.key}">
-      <button class="set-type" data-act="type" title="${esc(typ.label)}">${s.tipo === 'valida' ? si + 1 : typ.short}</button>
+      <button class="tb" data-act="setmenu" aria-label="Série ${si + 1}: ${esc(typ.label)}. Opções">${s.tipo === 'valida' ? workIdx : typ.short}</button>
+      <span class="prev">${ref ? `${fmtNum(ref.peso ?? 0, 2)}×${ref.reps ?? '–'}` : '—'}</span>
       <input class="in" data-f="peso" inputmode="decimal" value="${dec(s.peso)}" placeholder="${sug.peso != null ? dec(sug.peso) : 'kg'}" aria-label="Peso (kg)">
-      <input class="in" data-f="reps" inputmode="numeric" value="${s.reps ?? ''}" placeholder="${sug.reps ?? 'reps'}" aria-label="Repetições">
-      <input class="in rpe" data-f="rpe" inputmode="decimal" value="${dec(s.rpe)}" placeholder="RPE" aria-label="RPE">
-      <button class="set-check" data-act="check" aria-label="${done ? 'Desmarcar' : 'Concluir série'}">✓</button>
-      <button class="set-more" data-act="setmenu" aria-label="Mais opções">⋯</button>
-      ${s.obs ? `<div class="set-obs">📝 ${esc(s.obs)}</div>` : ''}
+      <input class="in" data-f="reps" inputmode="numeric" value="${s.reps ?? ''}" placeholder="${sug.reps ?? '–'}" aria-label="Repetições">
+      <input class="in rpe" data-f="rpe" inputmode="decimal" value="${dec(s.rpe)}" placeholder="–" aria-label="RPE">
+      <button class="ck" data-act="check" aria-label="${done ? 'Desmarcar série' : 'Concluir série'}">${ic('check')}</button>
+      ${s.obs ? `<div class="set-obs">${ic('note')} ${esc(s.obs)}</div>` : ''}
     </div>`;
   };
 
   const blockHtml = (b, bi) => {
     const lt = lastOf(b.exId);
     const best = stats.bestOf(stats.historyOf(b.exId).flatMap(h => h.sets));
-    const lastTxt = lt ? lt.sets.filter(s => isWork(s.tipo)).map(s => `${fmtNum(s.peso ?? 0, 2)}×${s.reps ?? '–'}`).join(' · ') : '';
-    return `<section class="card block" data-b="${b.key}">
-      <div class="block-head">
-        <div><a href="#/exercicio/${encodeURIComponent(b.exId)}" class="block-title">${bi + 1}. ${esc(b.nome)}</a>
-          <div class="muted small">${esc(b.grupo || '')}${b.target ? ` · meta ${esc(b.target)} reps` : ''}${best.e1rm ? ` · 1RM est. ${fmtNum(best.e1rm, 1)} kg` : ''}</div></div>
-        <button class="icon-btn" data-act="blockmenu" data-b="${b.key}" aria-label="Opções do exercício">⋯</button>
+    const doneN = b.sets.filter(s => s.serieId).length;
+    const complete = b.sets.length && doneN === b.sets.length;
+    return `<section class="ex ${complete ? 'complete' : ''}" data-b="${b.key}">
+      <div class="ex-head">
+        <span class="ex-num">${complete ? ic('check', 'sm') : bi + 1}</span>
+        <div class="grow"><a href="#/exercicio/${encodeURIComponent(b.exId)}" class="ex-title">${esc(b.nome)}</a>
+          <div class="ex-meta">
+            ${b.grupo ? `<span>${esc(b.grupo)}</span>` : ''}
+            ${b.target ? `<span>${ic('target')} ${esc(b.target)} reps</span>` : ''}
+            <span>${ic('timer')} ${b.rest || defaultRest()}s</span>
+            ${best.e1rm ? `<span>${ic('trophy')} ${fmtNum(best.e1rm, 1)} kg</span>` : ''}
+            ${lt ? `<span>${ic('history')} ${esc(relDay(lt.treino.data))}</span>` : '<span class="ink">primeira vez</span>'}
+          </div></div>
+        <button class="icon-btn" data-act="blockmenu" data-b="${b.key}" aria-label="Opções do exercício">${ic('more')}</button>
       </div>
-      ${lt ? `<div class="last">Última vez (${esc(relDay(lt.treino.data))}): ${esc(lastTxt || '—')}</div>` : '<div class="last">Primeira vez neste exercício</div>'}
-      <div class="set-head"><span>Série</span><span>kg</span><span>reps</span><span>RPE</span><span></span><span></span></div>
-      ${b.sets.map((s, si) => setRow(b, s, si)).join('')}
-      <button class="btn ghost small block" data-act="addset" data-b="${b.key}">+ Série</button>
+      <div class="sets">
+        <div class="set-head"><span>Série</span><span>Anterior</span><span>kg</span><span>Reps</span><span>RPE</span><span>${doneN}/${b.sets.length}</span></div>
+        ${b.sets.map((s, si) => setRow(b, s, si)).join('')}
+      </div>
+      <div class="ex-foot"><button class="btn dashed" data-act="addset" data-b="${b.key}">${ic('plus', 'xs')} Série</button></div>
     </section>`;
   };
 
@@ -224,26 +244,32 @@ export function renderSession(main, nav, id) {
     const keepY = window.scrollY;
     const cur = db.get('Treinos', id);
     const tt = totals();
+    const planned = draft.blocks.reduce((a, b) => a + b.sets.length, 0);
+    const doneAll = draft.blocks.reduce((a, b) => a + b.sets.filter(s => s.serieId).length, 0);
     main.innerHTML = `
-      <div class="session-head card">
-        <div class="row between">
-          <div>
-            <div class="h2">${esc(cur.rotina_nome || 'Treino livre')}</div>
-            <div class="muted small">${live ? `Em andamento · <span id="clock"></span>` : esc(fmtDate(cur.data))}</div>
+      <div class="sess-head">
+        <div class="row between top-a">
+          <div class="grow">
+            <span class="eyebrow">${live ? 'Treinando agora' : esc(fmtDate(cur.data))}</span>
+            <div class="h2" style="margin-top:2px">${esc(cur.rotina_nome || 'Treino livre')}</div>
           </div>
-          <button class="icon-btn" data-act="sessmenu" aria-label="Opções do treino">⋯</button>
+          <button class="icon-btn soft" data-act="sessmenu" aria-label="Opções do treino">${ic('more')}</button>
         </div>
-        <div class="row gap">
-          <label class="grow">Data<input type="date" id="s-date" value="${esc(cur.data)}"></label>
-          <div class="stat-mini"><b>${tt.n}</b><small>séries</small></div>
-          <div class="stat-mini"><b>${fmtTon(tt.vol)}</b><small>volume</small></div>
+        ${live ? `<div class="sess-time" id="clock">0:00</div>` : `<label>Data do treino<input type="date" id="s-date" value="${esc(cur.data)}" max="${todayStr()}"></label>`}
+        <div class="sess-stats">
+          <div><b>${doneAll}<span class="muted" style="font-size:.95rem">/${planned}</span></b><small>séries</small></div>
+          <div><b>${fmtTon(tt.vol)}</b><small>volume</small></div>
+          <div><b>${draft.blocks.length}</b><small>exercícios</small></div>
         </div>
-        ${cur.observacao ? `<div class="set-obs">📝 ${esc(cur.observacao)}</div>` : ''}
+        ${planned ? `<div class="bar"><i style="width:${(doneAll / planned) * 100}%"></i></div>` : ''}
+        ${cur.observacao ? `<div class="sess-note">${ic('note', 'xs')} ${esc(cur.observacao)}</div>` : ''}
       </div>
-      ${draft.blocks.map(blockHtml).join('') || '<p class="empty">Nenhum exercício ainda. Adicione o primeiro abaixo.</p>'}
-      <button class="btn block" data-act="addex">+ Adicionar exercício</button>
-      ${live ? '<button class="btn primary block big" data-act="finish">Finalizar treino</button>' : '<button class="btn primary block" data-act="close">Concluído</button>'}
-      <div class="spacer"></div>`;
+      ${draft.blocks.map(blockHtml).join('') || `<div class="card center"><span class="icontile soft" style="margin:0 auto">${ic('dumbbell')}</span><b>Treino vazio</b><p class="muted small">Adicione o primeiro exercício para começar a registrar.</p></div>`}
+      <button class="btn dashed big block" data-act="addex">${ic('plus', 'sm')} Adicionar exercício</button>
+      <div class="dock">
+        <button class="btn soft" data-act="addex" aria-label="Adicionar exercício">${ic('plus', 'sm')} Exercício</button>
+        ${live ? `<button class="btn primary" data-act="finish">${ic('check', 'sm')} Finalizar treino</button>` : `<button class="btn primary" data-act="close">${ic('check', 'sm')} Concluído</button>`}
+      </div>`;
     window.scrollTo(0, keepY);
     if (live) tickClock();
   }
@@ -276,8 +302,9 @@ export function renderSession(main, nav, id) {
     const v = e1rm(peso, reps);
     if (isWork(rec.tipo) && v) {
       const prev = stats.bestE1rm(b.exId, rec.id);
-      if (prev > 0 && v > prev + 1e-9) toast(`🏆 Recorde! 1RM est. ${fmtNum(v, 1)} kg (antes ${fmtNum(prev, 1)})`, 4000);
+      if (prev > 0 && v > prev + 1e-9) { toast(`Novo recorde! 1RM est. ${fmtNum(v, 1)} kg (antes ${fmtNum(prev, 1)})`, 4000, 'pr'); haptic([30, 60, 30]); }
     }
+    haptic();
     if (live) startRest(b.rest || defaultRest());
     return true;
   }
@@ -292,12 +319,12 @@ export function renderSession(main, nav, id) {
   async function blockMenu(b) {
     const bi = draft.blocks.indexOf(b);
     const opt = await choose(b.nome, [
-      ...(bi > 0 ? [{ label: '↑ Mover para cima', value: 'up' }] : []),
-      ...(bi < draft.blocks.length - 1 ? [{ label: '↓ Mover para baixo', value: 'down' }] : []),
-      { label: '⇄ Trocar exercício', value: 'swap' },
-      { label: `⏱ Descanso (${b.rest || defaultRest()} s)`, value: 'rest' },
-      { label: '🎯 Meta de repetições', value: 'target' },
-      { label: '🗑 Remover exercício', value: 'del', cls: 'danger' },
+      { icon: 'timer', label: 'Tempo de descanso', sub: `${b.rest || defaultRest()} segundos entre séries`, value: 'rest' },
+      { icon: 'target', label: 'Meta de repetições', sub: b.target ? `Atual: ${b.target}` : 'Ex.: 8-12', value: 'target' },
+      { icon: 'swap', label: 'Trocar exercício', sub: 'Mantém as séries já feitas', value: 'swap' },
+      ...(bi > 0 ? [{ icon: 'up', label: 'Mover para cima', value: 'up' }] : []),
+      ...(bi < draft.blocks.length - 1 ? [{ icon: 'down', label: 'Mover para baixo', value: 'down' }] : []),
+      { icon: 'trash', label: 'Remover exercício', value: 'del', cls: 'danger' },
     ]);
     if (!opt) return;
     if (opt === 'up' || opt === 'down') {
@@ -324,13 +351,25 @@ export function renderSession(main, nav, id) {
   }
 
   async function setMenu(b, s) {
-    const opt = await choose('Série', [
-      { label: '📝 Observação', value: 'obs' },
-      { label: '⧉ Duplicar série', value: 'dup' },
-      { label: '🗑 Remover série', value: 'del', cls: 'danger' },
+    const vals = setValues(s);
+    const tileOf = { valida: '', aquecimento: 'warn', drop: 'run', falha: 'danger' };
+    const opt = await choose(`Série ${b.sets.indexOf(s) + 1}`, [
+      { sep: 'Tipo da série' },
+      ...SET_TYPE_ORDER.map(k => ({
+        html: `<span class="icontile ${tileOf[k]} display" style="font-size:1.05rem">${SET_TYPES[k].short}</span><span class="c-main"><b>${esc(SET_TYPES[k].label)}</b><small>${{ valida: 'Conta no volume e nos recordes', aquecimento: 'Não conta no volume', drop: 'Redução de carga logo em seguida', falha: 'Levada até não conseguir mais' }[k]}</small></span>${vals.tipo === k ? `<span class="ink">${ic('check')}</span>` : ''}`,
+        value: 'type:' + k,
+      })),
+      { sep: 'Ações' },
+      { icon: 'note', label: vals.obs ? 'Editar observação' : 'Adicionar observação', value: 'obs' },
+      { icon: 'copy', label: 'Duplicar série', value: 'dup' },
+      { icon: 'trash', label: 'Remover série', value: 'del', cls: 'danger' },
     ]);
     if (!opt) return;
-    const vals = setValues(s);
+    if (opt.startsWith('type:')) {
+      const next = opt.slice(5);
+      if (s.serieId) db.put('Series', { id: s.serieId, tipo: next }, { silent: true }); else s.tipo = next;
+      saveDraft(t, draft); render(); return;
+    }
     if (opt === 'obs') {
       const v = await promptBox('Observação da série', vals.obs || '', { multiline: true }); if (v === null) return;
       if (s.serieId) db.put('Series', { id: s.serieId, observacao: v.trim() }, { silent: true }); else s.obs = v.trim();
@@ -346,11 +385,16 @@ export function renderSession(main, nav, id) {
   async function sessionMenu() {
     const cur = db.get('Treinos', id);
     const opt = await choose('Treino', [
-      { label: '✏️ Nome do treino', value: 'name' },
-      { label: '📝 Observação do treino', value: 'obs' },
-      ...(live ? [] : [{ label: '↺ Reabrir como em andamento', value: 'reopen' }]),
-      { label: '🗑 Excluir treino', value: 'del', cls: 'danger' },
+      { icon: 'edit', label: 'Nome do treino', sub: cur.rotina_nome || 'Treino livre', value: 'name' },
+      { icon: 'note', label: 'Observação do treino', sub: cur.observacao || 'Como você se sentiu?', value: 'obs' },
+      ...(live ? [{ icon: 'calendar', label: 'Alterar data', sub: fmtDate(cur.data), value: 'date' }] : [{ icon: 'refresh', label: 'Reabrir como em andamento', value: 'reopen' }]),
+      { icon: 'trash', label: 'Excluir treino', value: 'del', cls: 'danger' },
     ]);
+    if (opt === 'date') {
+      const d = await modal({ title: 'Data do treino', body: `<input type="date" id="sd" value="${esc(cur.data)}" max="${todayStr()}">`,
+        actions: [{ label: 'Cancelar', value: null }, { label: 'Salvar', cls: 'primary', value: dl => $('#sd', dl).value }] });
+      if (d) { db.put('Treinos', { id, data: d }, { silent: true }); stats.seriesOf(id).forEach(s => db.put('Series', { id: s.id, data: d }, { silent: true })); render(); }
+    }
     if (opt === 'name') { const v = await promptBox('Nome do treino', cur.rotina_nome || ''); if (v !== null) { db.put('Treinos', { id, rotina_nome: v.trim() }, { silent: true }); render(); } }
     if (opt === 'obs') { const v = await promptBox('Observação do treino', cur.observacao || '', { multiline: true }); if (v !== null) { db.put('Treinos', { id, observacao: v.trim() }, { silent: true }); render(); } }
     if (opt === 'reopen') { db.put('Treinos', { id, inicio: cur.inicio || nowLocal(), fim: '' }, { silent: true }); nav(`#/treino/${id}`, true); }
@@ -381,14 +425,25 @@ export function renderSession(main, nav, id) {
     lsSet('rest', null); renderRest();
     const dur = (new Date(fim) - new Date(cur.inicio)) / 1000;
     const prs = stats.recentPRs(cur.data).filter(p => p.s.treino_id === id);
+    const exN = new Set(stats.seriesOf(id).map(s => s.exercicio_id)).size;
     await modal({
-      title: 'Treino concluído 🎉',
-      body: `<div class="grid3">
-        <div class="stat"><b>${fmtDuration(dur)}</b><small>duração</small></div>
-        <div class="stat"><b>${tt.n}</b><small>séries</small></div>
-        <div class="stat"><b>${fmtTon(tt.vol)}</b><small>volume</small></div></div>
-        ${prs.length ? `<h3>Recordes</h3><ul class="plain">${prs.map(p => `<li>🏆 ${esc(p.nome)} — ${fmtKg(p.s.peso)} × ${p.s.reps} (1RM est. ${fmtNum(p.v, 1)})</li>`).join('')}</ul>` : ''}`,
-      actions: [{ label: 'Fechar', cls: 'primary', value: true }],
+      bare: true,
+      body: `<div class="celebrate">
+          <div class="medal">${ic(prs.length ? 'trophy' : 'check')}</div>
+          <span class="eyebrow">${esc(cur.rotina_nome || 'Treino livre')}</span>
+          <div class="h1">${prs.length ? `${prs.length} recorde${prs.length > 1 ? 's' : ''}!` : 'Treino concluído!'}</div>
+          <p class="muted small">${prs.length ? 'Você superou sua melhor marca. Excelente sessão.' : 'Mais um na conta. Consistência é o que gera resultado.'}</p>
+        </div>
+        <div class="kpis two">
+          <div class="kpi accent"><span class="v">${fmtDuration(dur)}</span><span class="l">duração</span></div>
+          <div class="kpi"><span class="v">${fmtTon(tt.vol).replace(/ (kg|t)$/, '<small>$1</small>')}</span><span class="l">volume</span></div>
+          <div class="kpi"><span class="v">${tt.n}</span><span class="l">séries válidas</span></div>
+          <div class="kpi"><span class="v">${exN}</span><span class="l">exercícios</span></div>
+        </div>
+        ${prs.length ? `<div class="stack tight">${prs.map(p => `<div class="pr-row"><span class="icontile gold">${ic('trophy', 'sm')}</span>
+          <span class="li-main"><span class="li-title">${esc(p.nome)}</span><span class="li-sub">${fmtKg(p.s.peso)} × ${p.s.reps} · 1RM est. ${fmtNum(p.v, 1)} kg</span></span>
+          <span class="tiny ink" style="font-weight:700">+${fmtNum(p.v - p.prev, 1)}</span></div>`).join('')}</div>` : ''}`,
+      actions: [{ label: 'Fechar', cls: 'primary big', value: true }],
     });
     nav('#/');
   }

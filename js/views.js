@@ -6,22 +6,70 @@ import { startWorkout, newPastWorkout } from './session.js';
 import { GROUPS } from './exercises.js';
 import {
   esc, $, $$, uid, num, todayStr, addDays, weekStart, parseDate, fmtDate, fmtKg, fmtNum, fmtTon, fmtDuration, parseDuration,
-  fmtPace, relDay, e1rm, isWork, MONTHS, lsGet, lsSet, download, SET_TYPES, nowLocal,
+  fmtPace, relDay, e1rm, isWork, MONTHS, lsGet, lsSet, download, SET_TYPES, ic, fmtLong, greeting, WEEKDAY_SHORT,
 } from './util.js';
-import { toast, modal, confirmBox, promptBox, choose, pickExercise, editExercise, lineChart, hbars, vbars } from './ui.js';
+import { toast, modal, confirmBox, choose, pickExercise, editExercise, lineChart, hbars, vbars, ring } from './ui.js';
 
-const setsSummary = sets => sets.filter(s => isWork(s.tipo)).map(s => `${fmtNum(s.peso ?? 0, 2)}×${s.reps ?? '–'}`).join(' · ');
+const goal = () => Number(lsGet('cfg', {}).goal || 5);
+const routinesSorted = () => db.all('Rotinas').sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+const routineGroups = r => [...new Set((r.itens || []).map(it => stats.exercise(it.exId)?.grupo).filter(Boolean))];
+const routineSets = r => (r.itens || []).reduce((a, it) => a + (Number(it.series) || 3), 0);
+const kpi = (v, l, cls = '') => `<div class="kpi ${cls}"><span class="v">${v}</span><span class="l">${esc(l)}</span></div>`;
+const datetile = (d, cls = 'accent') => `<span class="datetile ${cls}"><b>${parseDate(d).getDate()}</b><small>${WEEKDAY_SHORT[parseDate(d).getDay()]}</small></span>`;
+const initials = s => String(s || '?').split(/\s+/).filter(w => w.length > 2).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
 
-function treinoCard(t) {
+function treinoLi(t) {
   const ss = stats.seriesOf(t.id);
   const work = ss.filter(s => isWork(s.tipo));
   const vol = work.reduce((a, s) => a + (s.peso || 0) * (s.reps || 0), 0);
   const exs = [...new Set(ss.map(s => s.exercicio_nome))];
-  return `<a class="card link" href="#/treino/${t.id}">
-    <div class="row between"><b>${esc(t.rotina_nome || 'Treino livre')}</b><span class="muted small">${esc(fmtDate(t.data))}</span></div>
-    <div class="muted small">${work.length} séries · ${fmtTon(vol)}${!t.fim && t.inicio ? ' · <span class="tag">em andamento</span>' : ''}</div>
-    ${exs.length ? `<div class="small clamp">${esc(exs.join(', '))}</div>` : ''}
-  </a>`;
+  const live = !t.fim && t.inicio;
+  return `<a class="li" href="#/treino/${t.id}">
+    ${datetile(t.data)}
+    <span class="li-main"><span class="li-title">${esc(t.rotina_nome || 'Treino livre')}</span>
+      <span class="li-sub">${work.length} séries · ${fmtTon(vol)}${exs.length ? ' · ' + esc(exs.join(', ')) : ''}</span></span>
+    <span class="li-trail">${live ? '<span class="badge accent">ao vivo</span>' : ''}${ic('chev', 'sm')}</span></a>`;
+}
+function runLi(r) {
+  return `<a class="li" href="#/corrida/${r.id}">
+    ${datetile(r.data, 'run')}
+    <span class="li-main"><span class="li-title">${fmtNum(r.distancia_km, 2)} km</span>
+      <span class="li-sub">${fmtDuration(r.duracao_seg)} · ${fmtPace(r.distancia_km ? r.duracao_seg / r.distancia_km : null)}${r.fc_media ? ` · ${r.fc_media} bpm` : ''}</span></span>
+    <span class="li-trail">${ic('chev', 'sm')}</span></a>`;
+}
+
+/* ---------------- Folha "Treinar" (botão central) ---------------- */
+
+async function pastWorkout(nav, date) {
+  const d = date || await modal({
+    title: 'Treino de outro dia',
+    body: `<p class="muted small">Para registrar um treino que você já fez e não lançou na hora.</p>
+      <label>Data<input type="date" id="pd" value="${addDays(todayStr(), -1)}" max="${todayStr()}"></label>`,
+    actions: [{ label: 'Cancelar', value: null }, { label: 'Continuar', cls: 'primary', value: dl => $('#pd', dl).value }],
+  });
+  if (d) nav(`#/treino/${newPastWorkout(d).id}`);
+}
+
+export async function trainSheet(nav) {
+  const next = stats.nextRoutine();
+  const rots = routinesSorted().filter(r => r.id !== next?.id);
+  const opts = [
+    ...(next ? [{ cls: 'feature', icon: 'play', label: next.nome, sub: `Próximo da sequência · ${(next.itens || []).length} exercícios`, value: 'r:' + next.id }] : []),
+    ...(rots.length ? [{ sep: 'Outras rotinas' }] : []),
+    ...rots.map(r => ({ icon: 'list', label: r.nome, sub: `${(r.itens || []).length} exercícios · ${routineGroups(r).slice(0, 3).join(', ')}`, value: 'r:' + r.id })),
+    { sep: next || rots.length ? 'Ou' : 'Começar' },
+    { icon: 'plus', tile: next ? '' : 'accent', label: 'Treino livre', sub: 'Escolha os exercícios na hora', value: 'free' },
+    { icon: 'run', tile: 'run', label: 'Registrar corrida', sub: 'Distância, tempo e ritmo', value: 'run' },
+    { icon: 'history', label: 'Treino de outro dia', sub: 'Lançar algo que já foi feito', value: 'past' },
+    { icon: 'edit', label: routinesSorted().length ? 'Gerenciar rotinas' : 'Criar minha primeira rotina', sub: 'Monte sua divisão (A, B, C…)', value: 'routines' },
+  ];
+  const pick = await choose('Treinar', opts);
+  if (!pick) return;
+  if (pick.startsWith('r:')) nav(`#/treino/${startWorkout(db.get('Rotinas', pick.slice(2))).id}`);
+  if (pick === 'free') nav(`#/treino/${startWorkout(null).id}`);
+  if (pick === 'run') nav('#/corrida/nova');
+  if (pick === 'past') pastWorkout(nav);
+  if (pick === 'routines') nav(routinesSorted().length ? '#/rotinas' : '#/rotina/nova');
 }
 
 /* ---------------- Início ---------------- */
@@ -35,63 +83,102 @@ export function home(main, nav) {
   const trainedDays = new Set(db.all('Treinos').map(t => t.data));
   const runDays = new Set(db.all('Corridas').map(c => c.data));
   const rec = stats.groupRecency();
-  const stale = rec.filter(r => r.dias !== null && r.dias >= 7);
-  const recent = stats.treinos().slice(0, 3);
+  const recent = [...stats.treinos().slice(0, 4).map(t => ({ d: t.data + (t.inicio || ''), html: treinoLi(t) })),
+    ...db.all('Corridas').sort((a, b) => b.data.localeCompare(a.data)).slice(0, 2).map(r => ({ d: r.data, html: runLi(r) }))]
+    .sort((a, b) => b.d.localeCompare(a.d)).slice(0, 4);
+  const rots = routinesSorted();
   const st = sync.getStatus();
+  const g = goal(), done = week.dias;
+  const lastOfNext = next ? stats.treinos().find(t => t.rotina_id === next.id) : null;
+
+  let hero;
+  if (active) {
+    const planned = (db.getMeta('draft:' + active.id)?.blocks || []).reduce((a, b) => a + b.sets.length, 0);
+    const doneSets = stats.seriesOf(active.id).length;
+    hero = `<a class="hero live" href="#/treino/${active.id}">
+      <div class="row between"><span class="eyebrow">Treino em andamento</span><span class="badge" style="background:rgba(0,0,0,.12);color:inherit">${ic('zap', 'xs')} ao vivo</span></div>
+      <div><div class="hero-title">${esc(active.rotina_nome || 'Treino livre')}</div></div>
+      <div class="row between top-a"><div class="live-time" id="home-clock">0:00</div>
+        <div class="col" style="align-items:flex-end"><b class="display" style="font-size:1.5rem">${doneSets}${planned ? `<span class="muted" style="font-size:1rem">/${planned}</span>` : ''}</b><span class="muted tiny">séries</span></div></div>
+      ${planned ? `<div class="bar"><i style="width:${Math.min(100, (doneSets / planned) * 100)}%"></i></div>` : ''}
+      <span class="btn primary big block">${ic('play', 'sm')} Continuar treino</span></a>`;
+  } else if (next) {
+    const groups = routineGroups(next);
+    hero = `<section class="hero">
+      <span class="eyebrow">Próximo treino</span>
+      <div class="stack tight"><div class="hero-title">${esc(next.nome)}</div>
+        <div class="hero-meta"><span>${ic('list', 'xs')} ${(next.itens || []).length} exercícios</span><span>${ic('dumbbell', 'xs')} ${routineSets(next)} séries</span>${lastOfNext ? `<span>${ic('history', 'xs')} ${esc(relDay(lastOfNext.data))}</span>` : ''}</div></div>
+      ${groups.length ? `<div class="chips">${groups.slice(0, 5).map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>` : ''}
+      <div class="hero-actions"><button class="btn primary big" data-act="start">${ic('play', 'sm')} Começar treino</button>
+        <button class="btn soft big round" data-act="choose" aria-label="Escolher outro treino">${ic('swap')}</button></div>
+    </section>`;
+  } else {
+    hero = `<section class="hero">
+      <span class="eyebrow">Bora treinar</span>
+      <div class="stack tight"><div class="hero-title">Treino livre</div>
+        <p class="muted small">Escolha os exercícios na hora — ou monte sua divisão de rotinas para o app sugerir o próximo treino.</p></div>
+      <div class="hero-actions"><button class="btn primary big" data-act="free">${ic('play', 'sm')} Começar</button>
+        <a class="btn soft big" href="#/rotina/nova">${ic('plus', 'sm')} Rotina</a></div>
+    </section>`;
+  }
+
+  const musClass = r => r.dias === null ? 'never' : r.dias <= 3 ? 'fresh' : r.dias >= 7 ? 'stale' : '';
+  const musVal = r => r.dias === null ? '–' : r.dias === 0 ? 'hoje' : r.dias + 'd';
+  const left = Math.max(0, g - done);
 
   main.innerHTML = `
-    ${!sync.isConfigured() ? `<a class="card warn link" href="#/ajustes"><b>Conecte sua planilha</b><div class="small">Seus treinos estão salvos só neste aparelho. Toque para configurar a sincronização com o Google Sheets.</div></a>` : ''}
-    ${active ? `<a class="card accent link" href="#/treino/${active.id}"><div class="small">Treino em andamento</div><div class="h2">${esc(active.rotina_nome || 'Treino livre')} →</div></a>` : `
-    <button class="btn primary block big" data-act="start">${next ? `Iniciar: ${esc(next.nome)}` : 'Iniciar treino'}</button>
-    <button class="btn block" data-act="choose">Escolher outra rotina ou treino livre</button>`}
+    <div class="greet"><span class="eyebrow">${esc(fmtLong(todayStr()))}</span><div class="h1">${greeting()}.</div></div>
+    ${!sync.isConfigured() ? `<a class="banner" href="#/ajustes"><span class="icontile">${ic('sheet', 'sm')}</span><span class="grow"><b>Conecte sua planilha</b><span class="small muted">Seus treinos estão só neste aparelho.</span></span>${ic('chev', 'sm')}</a>` : ''}
+    ${hero}
 
     <section class="card">
-      <div class="row between"><h3>Esta semana</h3><span class="muted small">${week.dias} dia(s)</span></div>
-      <div class="week">${days.map(d => `<div class="wd ${trainedDays.has(d) ? 'on' : ''} ${runDays.has(d) ? 'run' : ''} ${d === todayStr() ? 'today' : ''}">
-        <small>${['S', 'T', 'Q', 'Q', 'S', 'S', 'D'][days.indexOf(d)]}</small><span>${parseDate(d).getDate()}</span></div>`).join('')}</div>
-      <div class="grid3">
-        <div class="stat"><b>${week.sets}</b><small>séries válidas</small></div>
-        <div class="stat"><b>${fmtTon(week.volume)}</b><small>volume</small></div>
-        <div class="stat"><b>${fmtNum(week.km, 1)}</b><small>km corridos</small></div>
+      <div class="weekcard">
+        ${ring(done, g, { inner: `<div class="ring-in"><b>${done}<small>/${g}</small></b></div>` })}
+        <div class="stack tight">
+          <span class="eyebrow">Esta semana</span>
+          <b style="font-size:1.02rem;line-height:1.3">${done >= g ? `${ic('flame', 'xs')} Meta batida!` : done ? `Faltam ${left} treino${left > 1 ? 's' : ''} para a meta` : 'Semana nova, meta zerada'}</b>
+          <div class="wstrip">${days.map((d, i) => `<span class="wday ${trainedDays.has(d) ? 'on' : ''} ${runDays.has(d) ? 'run' : ''} ${d === todayStr() ? 'today' : ''}"><i>${parseDate(d).getDate()}</i>${'STQQSSD'[i]}</span>`).join('')}</div>
+        </div>
       </div>
+      <div class="kpis">${kpi(week.sets, 'séries')}${kpi(fmtTon(week.volume).replace(/ (kg|t)$/, '<small>$1</small>'), 'volume')}${kpi(`${fmtNum(week.km, 1)}<small>km</small>`, 'corrida', 'run')}</div>
     </section>
 
-    ${stale.length ? `<section class="card"><h3>Grupos parados</h3>
-      <div class="chips">${stale.map(r => `<span class="chip warn">${esc(r.grupo)} · ${r.dias}d</span>`).join('')}</div></section>` : ''}
+    <div class="sec"><h2>Recuperação</h2><span class="tiny muted">dias desde o último treino</span></div>
+    <section class="card tight">
+      <div class="muscles">${rec.map(r => `<div class="mus ${musClass(r)}"><b>${musVal(r)}</b><span>${esc(r.grupo)}</span></div>`).join('')}</div>
+      <div class="legend"><span><i style="background:var(--accent)"></i>recente</span><span><i style="background:var(--warn)"></i>7+ dias parado</span></div>
+    </section>
 
-    <div class="row gap">
-      <a class="btn grow" href="#/corrida/nova">🏃 Registrar corrida</a>
-      <button class="btn grow" data-act="past">📅 Lançar treino passado</button>
+    <div class="sec"><h2>Suas rotinas</h2><a href="#/rotinas">Gerenciar ${ic('chev', 'xs')}</a></div>
+    <div class="carousel">
+      ${rots.map(r => `<button class="rcard ${next?.id === r.id ? 'next' : ''}" data-start="${r.id}">
+        ${next?.id === r.id ? '<span class="badge accent" style="align-self:flex-start">próximo</span>' : `<span class="badge" style="align-self:flex-start">${(r.itens || []).length} exercícios</span>`}
+        <span class="rc-name">${esc(r.nome)}</span>
+        <span class="rc-sub clamp">${esc(routineGroups(r).join(' · ') || 'sem exercícios')}</span>
+        <span class="rc-foot"><span class="tiny muted">${routineSets(r)} séries</span><span class="play">${ic('play')}</span></span></button>`).join('')}
+      <a class="rcard add" href="#/rotina/nova">${ic('plus')} Nova rotina</a>
     </div>
 
-    <h3 class="section">Últimos treinos</h3>
-    ${recent.map(treinoCard).join('') || '<p class="empty">Nenhum treino ainda. Bora começar! 💪</p>'}
-    ${st.pending ? `<p class="muted small center">${st.pending} alteração(ões) aguardando envio para a planilha</p>` : ''}`;
+    <div class="sec"><h2>Recentes</h2><a href="#/historico">Histórico ${ic('chev', 'xs')}</a></div>
+    ${recent.length ? `<div class="list">${recent.map(x => x.html).join('')}</div>` : `<div class="card center"><span class="icontile soft" style="margin:0 auto">${ic('dumbbell')}</span><p class="muted small">Nenhum treino ainda. Seu primeiro registro aparece aqui.</p></div>`}
+    ${st.pending ? `<p class="faint tiny center">${st.pending} alteração(ões) aguardando envio para a planilha</p>` : ''}`;
+
+  let clock;
+  if (active) {
+    const start = new Date(active.inicio).getTime();
+    const tick = () => { const el = $('#home-clock', main); if (el) el.textContent = fmtDuration((Date.now() - start) / 1000); };
+    tick(); clock = setInterval(tick, 1000);
+  }
 
   main.onclick = async e => {
+    const st = e.target.closest('[data-start]')?.dataset.start;
+    if (st) { nav(`#/treino/${startWorkout(db.get('Rotinas', st)).id}`); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'start') nav(`#/treino/${startWorkout(next).id}`);
-    if (act === 'choose') {
-      const rots = db.all('Rotinas').sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
-      const pick = await choose('Qual treino?', [
-        ...rots.map(r => ({ html: `<b>${esc(r.nome)}</b><small>${(r.itens || []).length} exercícios</small>`, value: r.id })),
-        { html: '<b>Treino livre</b><small>monte na hora</small>', value: '__free' },
-        { html: '<b>+ Nova rotina</b>', value: '__new' },
-      ]);
-      if (pick === '__free') nav(`#/treino/${startWorkout(null).id}`);
-      else if (pick === '__new') nav('#/rotina/nova');
-      else if (pick) nav(`#/treino/${startWorkout(db.get('Rotinas', pick)).id}`);
-    }
-    if (act === 'past') {
-      const d = await modal({
-        title: 'Lançar treino passado',
-        body: `<label>Data<input type="date" id="pd" value="${addDays(todayStr(), -1)}" max="${todayStr()}"></label>`,
-        actions: [{ label: 'Cancelar', value: null }, { label: 'Continuar', cls: 'primary', value: dl => $('#pd', dl).value }],
-      });
-      if (d) nav(`#/treino/${newPastWorkout(d).id}`);
-    }
+    if (act === 'free') nav(`#/treino/${startWorkout(null).id}`);
+    if (act === 'choose') trainSheet(nav);
   };
-  return { title: 'Diário de Treino', refresh: () => home(main, nav) };
+  return { title: '', refresh: () => { clearInterval(clock); home(main, nav); }, cleanup: () => clearInterval(clock) };
 }
 
 /* ---------------- Histórico ---------------- */
@@ -103,41 +190,37 @@ export function history(main, nav, params) {
   function draw() {
     const mes = `${y}-${String(m).padStart(2, '0')}`;
     const ts = stats.treinos().filter(t => t.data.startsWith(mes));
-    const runs = db.all('Corridas').filter(c => c.data.startsWith(mes));
+    const runs = db.all('Corridas').filter(c => c.data.startsWith(mes)).sort((a, b) => b.data.localeCompare(a.data));
     const byDay = new Set(ts.map(t => t.data)), runDay = new Set(runs.map(r => r.data));
     const first = new Date(y, m - 1, 1);
     const offset = (first.getDay() + 6) % 7;
     const nDays = new Date(y, m, 0).getDate();
+    const today = todayStr();
     const cells = [];
     for (let i = 0; i < offset; i++) cells.push('<span></span>');
     for (let d = 1; d <= nDays; d++) {
       const ds = `${mes}-${String(d).padStart(2, '0')}`;
-      cells.push(`<button class="cal-d ${byDay.has(ds) ? 'on' : ''} ${runDay.has(ds) ? 'run' : ''} ${ds === todayStr() ? 'today' : ''} ${ds === selected ? 'sel' : ''}" data-d="${ds}">${d}</button>`);
+      cells.push(`<button class="cal-d ${byDay.has(ds) ? 'on' : ''} ${runDay.has(ds) ? 'run' : ''} ${ds === today ? 'today' : ''} ${ds === selected ? 'sel' : ''} ${ds > today ? 'future' : ''}" data-d="${ds}">${d}</button>`);
     }
     const list = selected ? ts.filter(t => t.data === selected) : ts;
-    const runList = selected ? runs.filter(r => r.data === selected) : [];
+    const runList = selected ? runs.filter(r => r.data === selected) : runs;
+    const items = [...list.map(t => ({ d: t.data + (t.inicio || ''), html: treinoLi(t) })), ...runList.map(r => ({ d: r.data, html: runLi(r) }))].sort((a, b) => b.d.localeCompare(a.d));
     const sum = stats.summary(`${mes}-01`, `${mes}-31`);
     main.innerHTML = `
       <section class="card">
-        <div class="row between">
-          <button class="icon-btn" data-nav="-1" aria-label="Mês anterior">‹</button>
-          <h3>${MONTHS[m - 1]} ${y}</h3>
-          <button class="icon-btn" data-nav="1" aria-label="Próximo mês">›</button>
+        <div class="month-nav">
+          <button class="icon-btn soft" data-nav="-1" aria-label="Mês anterior">${ic('back')}</button>
+          <div class="center"><div class="h2">${MONTHS[m - 1]}</div><span class="tiny muted">${y}</span></div>
+          <button class="icon-btn soft" data-nav="1" aria-label="Próximo mês">${ic('chev')}</button>
         </div>
-        <div class="cal"><small>S</small><small>T</small><small>Q</small><small>Q</small><small>S</small><small>S</small><small>D</small>${cells.join('')}</div>
-        <div class="legend small muted"><span class="dot-l on"></span>musculação <span class="dot-l run"></span>corrida</div>
-        <div class="grid3">
-          <div class="stat"><b>${sum.treinos}</b><small>treinos</small></div>
-          <div class="stat"><b>${sum.sets}</b><small>séries</small></div>
-          <div class="stat"><b>${fmtNum(sum.km, 1)}</b><small>km</small></div>
-        </div>
+        <div class="cal">${['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map(x => `<small>${x}</small>`).join('')}${cells.join('')}</div>
+        <div class="legend" style="justify-content:center"><span><i style="background:var(--accent)"></i>musculação</span><span><i style="background:var(--run);border-radius:50%"></i>corrida</span></div>
+        <div class="kpis">${kpi(sum.dias, 'dias treinados', 'accent')}${kpi(sum.sets, 'séries')}${kpi(`${fmtNum(sum.km, 1)}<small>km</small>`, 'corrida', 'run')}</div>
       </section>
-      <div class="row between"><h3 class="section">${selected ? esc(fmtDate(selected)) : 'Treinos do mês'}</h3>
-        ${selected ? '<button class="btn small ghost" data-act="all">ver mês</button>' : ''}</div>
-      ${list.map(treinoCard).join('')}
-      ${runList.map(r => `<a class="card link" href="#/corrida/${r.id}">🏃 ${fmtNum(r.distancia_km, 2)} km · ${fmtDuration(r.duracao_seg)}</a>`).join('')}
-      ${!list.length && !runList.length ? '<p class="empty">Nada registrado.</p>' : ''}
-      ${selected ? `<button class="btn block" data-act="add">+ Lançar treino em ${esc(fmtDate(selected, false))}</button>` : ''}`;
+      <div class="sec"><h2>${selected ? esc(fmtLong(selected)) : (mes === todayStr().slice(0, 7) ? "Neste mês" : "Em " + MONTHS[m - 1])}</h2>${selected ? '<button class="link" data-act="all">ver mês todo</button>' : ''}</div>
+      ${items.length ? `<div class="list">${items.map(x => x.html).join('')}</div>` : `<p class="empty">${selected ? 'Nada registrado neste dia.' : 'Nada registrado neste mês.'}</p>`}
+      ${selected && selected <= today ? `<button class="btn dashed block" data-act="add">${ic('plus', 'sm')} Lançar treino neste dia</button>` : ''}
+      ${!selected ? `<button class="btn dashed block" data-act="past">${ic('history', 'sm')} Lançar treino de outro dia</button>` : ''}`;
   }
 
   main.onclick = e => {
@@ -147,7 +230,8 @@ export function history(main, nav, params) {
     if (d) { selected = selected === d ? null : d; draw(); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'all') { selected = null; draw(); }
-    if (act === 'add') nav(`#/treino/${newPastWorkout(selected).id}`);
+    if (act === 'add') pastWorkout(nav, selected);
+    if (act === 'past') pastWorkout(nav);
   };
   draw();
   return { title: 'Histórico', refresh: draw };
@@ -157,29 +241,34 @@ export function history(main, nav, params) {
 
 export function routines(main, nav) {
   const draw = () => {
-    const rots = db.all('Rotinas').sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+    const rots = routinesSorted();
     const next = stats.nextRoutine();
     main.innerHTML = `
-      <p class="muted small">As rotinas são feitas em sequência; a próxima sugerida aparece no início.</p>
-      ${rots.map((r, i) => `<div class="card">
-        <div class="row between">
-          <a href="#/rotina/${r.id}" class="grow"><b>${esc(r.nome)}</b>${next?.id === r.id ? ' <span class="tag">próxima</span>' : ''}
-            <div class="muted small clamp">${(r.itens || []).map(it => esc(stats.exercise(it.exId)?.nome || it.nome || '?')).join(', ') || 'sem exercícios'}</div></a>
+      <p class="muted small" style="padding:0 2px">Faça na ordem: o app sugere sempre a próxima da sequência.</p>
+      ${rots.map((r, i) => `<section class="card tight">
+        <div class="row top-a">
+          <span class="icontile ${next?.id === r.id ? 'accent' : ''} display" style="font-size:1.2rem">${i + 1}</span>
+          <a href="#/rotina/${r.id}" class="grow stack tight" style="gap:3px">
+            <span class="row" style="gap:6px"><b style="font-size:1.05rem">${esc(r.nome)}</b>${next?.id === r.id ? '<span class="badge accent">próximo</span>' : ''}</span>
+            <span class="muted small clamp">${(r.itens || []).map(it => esc(stats.exercise(it.exId)?.nome || it.nome || '?')).join(' · ') || 'sem exercícios'}</span>
+            <span class="tiny faint">${(r.itens || []).length} exercícios · ${routineSets(r)} séries</span>
+          </a>
           <div class="col">
-            ${i > 0 ? `<button class="icon-btn" data-up="${r.id}" aria-label="Subir">↑</button>` : ''}
-            ${i < rots.length - 1 ? `<button class="icon-btn" data-down="${r.id}" aria-label="Descer">↓</button>` : ''}
+            <button class="icon-btn" data-up="${r.id}" aria-label="Subir" ${i === 0 ? 'disabled style="opacity:.25"' : ''}>${ic('up', 'sm')}</button>
+            <button class="icon-btn" data-down="${r.id}" aria-label="Descer" ${i === rots.length - 1 ? 'disabled style="opacity:.25"' : ''}>${ic('down', 'sm')}</button>
           </div>
         </div>
-        <button class="btn small block" data-start="${r.id}">Iniciar</button>
-      </div>`).join('') || '<p class="empty">Nenhuma rotina. Crie as suas (ex.: Treino A, B, C…).</p>'}
-      <a class="btn primary block" href="#/rotina/nova">+ Nova rotina</a>`;
+        <div class="row"><button class="btn primary sm grow" data-start="${r.id}">${ic('play', 'xs')} Começar</button><a class="btn soft sm grow" href="#/rotina/${r.id}">${ic('edit', 'xs')} Editar</a></div>
+      </section>`).join('') || `<div class="card center"><span class="icontile soft" style="margin:0 auto">${ic('list')}</span><b>Nenhuma rotina ainda</b><p class="muted small">Crie sua divisão — por exemplo Treino A, B e C — e o app sugere qual fazer a cada dia.</p></div>`}
+      <a class="btn primary big block" href="#/rotina/nova">${ic('plus', 'sm')} Nova rotina</a>`;
   };
   main.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.start) { nav(`#/treino/${startWorkout(db.get('Rotinas', b.dataset.start)).id}`); return; }
     const id = b.dataset.up || b.dataset.down; if (!id) return;
-    const rots = db.all('Rotinas').sort((a, c) => (a.ordem ?? 0) - (c.ordem ?? 0));
+    const rots = routinesSorted();
     const i = rots.findIndex(r => r.id === id), j = b.dataset.up ? i - 1 : i + 1;
+    if (j < 0 || j >= rots.length) return;
     [rots[i], rots[j]] = [rots[j], rots[i]];
     rots.forEach((r, k) => { if (r.ordem !== k + 1) db.put('Rotinas', { id: r.id, ordem: k + 1 }, { silent: true }); });
     draw();
@@ -196,25 +285,29 @@ export function routineEdit(main, nav, id) {
   r.itens = r.itens || [];
 
   const draw = () => {
+    const defRest = lsGet('cfg', {}).rest || 90;
     main.innerHTML = `
-      <label>Nome da rotina<input id="r-nome" value="${esc(r.nome)}" placeholder="Ex.: Treino A — Peito e tríceps"></label>
+      <input class="title-input" id="r-nome" value="${esc(r.nome)}" placeholder="Nome da rotina" aria-label="Nome da rotina">
+      <p class="tiny muted" style="margin-top:-6px">Ex.: "Treino A — Peito e tríceps"</p>
       ${r.itens.map((it, i) => {
         const ex = stats.exercise(it.exId);
-        return `<div class="card" data-i="${i}">
-          <div class="row between"><b>${i + 1}. ${esc(ex?.nome || it.nome || '?')}</b>
-            <div class="row">
-              ${i > 0 ? `<button class="icon-btn" data-act="up" aria-label="Subir">↑</button>` : ''}
-              ${i < r.itens.length - 1 ? `<button class="icon-btn" data-act="down" aria-label="Descer">↓</button>` : ''}
-              <button class="icon-btn" data-act="del" aria-label="Remover">✕</button></div></div>
+        return `<section class="ex" data-i="${i}">
+          <div class="ex-head">
+            <span class="ex-num">${i + 1}</span>
+            <div class="grow"><span class="ex-title">${esc(ex?.nome || it.nome || '?')}</span><div class="ex-meta"><span>${esc(ex?.grupo || '')}</span></div></div>
+            <button class="icon-btn" data-act="up" aria-label="Subir" ${i === 0 ? 'disabled style="opacity:.25"' : ''}>${ic('up', 'sm')}</button>
+            <button class="icon-btn" data-act="down" aria-label="Descer" ${i === r.itens.length - 1 ? 'disabled style="opacity:.25"' : ''}>${ic('down', 'sm')}</button>
+            <button class="icon-btn" data-act="del" aria-label="Remover">${ic('x', 'sm')}</button>
+          </div>
           <div class="grid3">
-            <label>Séries<input data-f="series" inputmode="numeric" value="${esc(it.series ?? 3)}"></label>
-            <label>Reps<input data-f="reps" value="${esc(it.reps ?? '8-12')}"></label>
-            <label>Descanso (s)<input data-f="descanso" inputmode="numeric" value="${esc(it.descanso ?? '')}" placeholder="${lsGet('cfg', {}).rest || 90}"></label>
-          </div></div>`;
+            <label>Séries<input data-f="series" inputmode="numeric" value="${esc(it.series ?? 3)}" class="center"></label>
+            <label>Reps<input data-f="reps" value="${esc(it.reps ?? '8-12')}" class="center"></label>
+            <label>Descanso (s)<input data-f="descanso" inputmode="numeric" value="${esc(it.descanso ?? '')}" placeholder="${defRest}" class="center"></label>
+          </div></section>`;
       }).join('')}
-      <button class="btn block" data-act="add">+ Adicionar exercício</button>
-      <button class="btn primary block" data-act="save">Salvar rotina</button>
-      ${isNew ? '' : '<button class="btn danger ghost block" data-act="remove">Excluir rotina</button>'}`;
+      <button class="btn dashed block big" data-act="add">${ic('plus', 'sm')} Adicionar exercício</button>
+      <button class="btn primary big block" data-act="save">${ic('check', 'sm')} Salvar rotina</button>
+      ${isNew ? '' : `<button class="btn danger block" data-act="remove">${ic('trash', 'sm')} Excluir rotina</button>`}`;
   };
   const readInputs = () => {
     r.nome = $('#r-nome', main)?.value.trim() ?? r.nome;
@@ -231,7 +324,7 @@ export function routineEdit(main, nav, id) {
     if (act === 'up' || act === 'down') { const j = act === 'up' ? i - 1 : i + 1; [r.itens[i], r.itens[j]] = [r.itens[j], r.itens[i]]; draw(); }
     if (act === 'del') { r.itens.splice(i, 1); draw(); }
     if (act === 'save') {
-      if (!r.nome) { toast('Dê um nome à rotina'); return; }
+      if (!r.nome) { toast('Dê um nome à rotina'); $('#r-nome', main).focus(); return; }
       db.put('Rotinas', { id: r.id, nome: r.nome, ordem: r.ordem, itens: r.itens.map(it => ({ ...it, nome: stats.exercise(it.exId)?.nome })) });
       toast('Rotina salva'); nav('#/rotinas');
     }
@@ -252,36 +345,47 @@ export function progress(main, nav) {
     const sum = stats.summary(from);
     const groups = Object.entries(sum.groups).sort((a, b) => b[1].sets - a[1].sets);
     const weeks = stats.weeklyCounts(8, weekStart);
-    const prs = stats.recentPRs(from).slice(0, 10);
-    const rec = stats.groupRecency();
-    // exercícios feitos no período, mais recentes primeiro
+    const prs = stats.recentPRs(from);
     const tmap = new Map(db.all('Treinos').map(t => [t.id, t.data]));
     const exLast = new Map();
     db.all('Series').forEach(s => { const d = tmap.get(s.treino_id); if (d && (!exLast.has(s.exercicio_id) || d > exLast.get(s.exercicio_id).d)) exLast.set(s.exercicio_id, { d, nome: s.exercicio_nome }); });
-    const exList = [...exLast.entries()].sort((a, b) => b[1].d.localeCompare(a[1].d)).slice(0, 25);
+    const exList = [...exLast.entries()].sort((a, b) => b[1].d.localeCompare(a[1].d)).slice(0, 20);
     const perWeek = period / 7;
     main.innerHTML = `
       <div class="seg">${[7, 30, 90, 365].map(p => `<button class="${p === period ? 'on' : ''}" data-p="${p}">${p === 365 ? '1 ano' : p + ' dias'}</button>`).join('')}</div>
-      <div class="grid3">
-        <div class="stat"><b>${sum.treinos}</b><small>treinos</small></div>
-        <div class="stat"><b>${sum.sets}</b><small>séries válidas</small></div>
-        <div class="stat"><b>${fmtTon(sum.volume)}</b><small>volume</small></div>
+      <div class="kpis two">
+        ${kpi(sum.treinos, 'treinos')}${kpi(sum.sets, 'séries válidas')}
+        ${kpi(fmtTon(sum.volume).replace(/ (kg|t)$/, '<small>$1</small>'), 'volume levantado')}${kpi(prs.length, 'recordes batidos', 'accent')}
       </div>
-      <section class="card"><h3>Séries por grupo muscular</h3>
-        <p class="muted small">Média por semana entre parênteses.</p>
-        ${groups.length ? hbars(groups.map(([g, v]) => ({ label: g, value: v.sets, text: `${v.sets} (${fmtNum(v.sets / perWeek, 1)})` }))) : '<p class="muted small">Sem séries no período.</p>'}
+
+      <section class="card">
+        <div class="card-head"><h3>Séries por grupo muscular</h3><span class="tiny muted">total · por semana</span></div>
+        ${groups.length ? hbars(groups.map(([g, v]) => ({ label: g, value: v.sets, text: v.sets, sub: fmtNum(v.sets / perWeek, 1) + '/sem' }))) : '<p class="muted small">Sem séries no período.</p>'}
       </section>
-      <section class="card"><h3>Treinos por semana</h3>
+
+      <section class="card">
+        <div class="card-head"><h3>Treinos por semana</h3><span class="tiny muted">últimas 8</span></div>
         ${vbars(weeks.map(w => ({ label: fmtDate(w.ws, false), value: w.treinos })))}
       </section>
-      <section class="card"><h3>Último treino de cada grupo</h3>
-        <div class="chips">${rec.map(r => `<span class="chip ${r.dias === null ? '' : r.dias >= 7 ? 'warn' : 'ok'}">${esc(r.grupo)} · ${r.dias === null ? 'nunca' : r.dias === 0 ? 'hoje' : r.dias + 'd'}</span>`).join('')}</div>
+
+      <section class="card">
+        <div class="card-head"><h3>Recordes</h3>${prs.length ? `<span class="badge gold">${ic('trophy', 'xs')} ${prs.length}</span>` : ''}</div>
+        ${prs.length ? `<div class="stack tight">${prs.slice(0, 8).map(p => `<a class="pr-row" href="#/exercicio/${encodeURIComponent(p.exId)}">
+          <span class="icontile gold">${ic('trophy', 'sm')}</span>
+          <span class="li-main"><span class="li-title">${esc(p.nome)}</span><span class="li-sub">${esc(fmtDate(p.data))} · ${fmtKg(p.s.peso)} × ${p.s.reps}</span></span>
+          <span class="col" style="align-items:flex-end"><b class="display" style="font-size:1.25rem">${fmtNum(p.v, 1)}</b><span class="tiny ink">+${fmtNum(p.v - p.prev, 1)} kg</span></span></a>`).join('')}</div>`
+          : '<p class="muted small">Nenhum recorde novo no período. O 1RM estimado de cada exercício é comparado com todo o seu histórico.</p>'}
       </section>
-      <section class="card"><h3>Recordes no período</h3>
-        ${prs.length ? `<ul class="plain">${prs.map(p => `<li><a href="#/exercicio/${encodeURIComponent(p.exId)}">🏆 ${esc(p.nome)}</a><br><span class="muted small">${esc(fmtDate(p.data))} · ${fmtKg(p.s.peso)} × ${p.s.reps} → 1RM est. ${fmtNum(p.v, 1)} kg (+${fmtNum(p.v - p.prev, 1)})</span></li>`).join('')}</ul>` : '<p class="muted small">Nenhum recorde novo no período.</p>'}
-      </section>
-      <div class="row between"><h3 class="section">Exercícios</h3><a class="btn small ghost" href="#/exercicios">Biblioteca</a></div>
-      ${exList.map(([id, v]) => `<a class="card link row between" href="#/exercicio/${encodeURIComponent(id)}"><span>${esc(stats.exercise(id)?.nome || v.nome)}</span><span class="muted small">${esc(relDay(v.d))}</span></a>`).join('') || '<p class="empty">Os exercícios que você fizer aparecem aqui.</p>'}`;
+
+      <div class="sec"><h2>Exercícios</h2><a href="#/exercicios">Biblioteca ${ic('chev', 'xs')}</a></div>
+      ${exList.length ? `<div class="list">${exList.map(([id, v]) => {
+        const ex = stats.exercise(id);
+        const best = stats.bestOf(stats.historyOf(id).flatMap(h => h.sets));
+        return `<a class="li" href="#/exercicio/${encodeURIComponent(id)}">
+          <span class="icontile soft display" style="font-size:.95rem">${esc(initials(ex?.nome || v.nome))}</span>
+          <span class="li-main"><span class="li-title">${esc(ex?.nome || v.nome)}</span><span class="li-sub">${esc(ex?.grupo || '')} · ${esc(relDay(v.d))}</span></span>
+          <span class="li-trail">${best.e1rm ? `<span class="col" style="align-items:flex-end"><span class="li-val">${fmtNum(best.e1rm, 0)}</span><span class="tiny faint">1RM kg</span></span>` : ''}${ic('chev', 'sm')}</span></a>`;
+      }).join('')}</div>` : '<p class="empty">Os exercícios que você fizer aparecem aqui.</p>'}`;
   };
   main.onclick = e => { const p = e.target.closest('[data-p]')?.dataset.p; if (p) { period = +p; lsSet('period', period); draw(); } };
   draw();
@@ -289,20 +393,28 @@ export function progress(main, nav) {
 }
 
 export function library(main, nav) {
-  let group = '';
-  const draw = () => {
-    const all = [...stats.exercises().values()].filter(e => !group || e.grupo === group).sort((a, b) => a.nome.localeCompare(b.nome));
-    main.innerHTML = `
-      <div class="chips scroll-x"><button class="chip ${!group ? 'on' : ''}" data-g="">Todos</button>${GROUPS.map(g => `<button class="chip ${g === group ? 'on' : ''}" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
-      <button class="btn block" data-act="new">+ Criar exercício</button>
-      ${all.map(e => `<a class="card link row between" href="#/exercicio/${encodeURIComponent(e.id)}"><span>${esc(e.nome)}${e.builtin ? '' : ' <span class="tag">meu</span>'}</span><span class="muted small">${esc(e.grupo)}</span></a>`).join('')}`;
+  let group = '', term = '';
+  const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const drawList = () => {
+    const all = [...stats.exercises().values()].filter(e => (!group || e.grupo === group) && (!term || norm(e.nome).includes(norm(term)))).sort((a, b) => a.nome.localeCompare(b.nome));
+    $('#lib-list', main).innerHTML = all.length ? `<div class="list">${all.map(e => `<a class="li" href="#/exercicio/${encodeURIComponent(e.id)}">
+      <span class="icontile ${e.builtin ? '' : 'soft'} display" style="font-size:.95rem">${esc(initials(e.nome))}</span>
+      <span class="li-main"><span class="li-title">${esc(e.nome)}</span><span class="li-sub">${esc(e.grupo)} · ${esc(e.equipamento || '')}</span></span>
+      <span class="li-trail">${e.builtin ? '' : '<span class="badge soft">meu</span>'}${ic('chev', 'sm')}</span></a>`).join('')}</div>` : '<p class="empty">Nada encontrado.</p>';
   };
+  main.innerHTML = `
+    <div class="searchbox">${ic('search')}<input id="lib-q" type="search" placeholder="Buscar exercício" autocomplete="off"></div>
+    <div class="chips scroll-x" id="lib-g"><button class="chip on" data-g="">Todos</button>${GROUPS.map(g => `<button class="chip" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+    <button class="btn dashed block" data-act="new">${ic('plus', 'sm')} Criar exercício</button>
+    <div id="lib-list"></div>`;
+  main.oninput = e => { if (e.target.id === 'lib-q') { term = e.target.value.trim(); drawList(); } };
   main.onclick = async e => {
-    const g = e.target.closest('[data-g]'); if (g) { group = g.dataset.g; draw(); return; }
-    if (e.target.closest('[data-act="new"]')) { const ex = await editExercise({ grupo: group || 'Peito', equipamento: 'Halter' }); if (ex) draw(); }
+    const g = e.target.closest('[data-g]');
+    if (g) { group = g.dataset.g; $$('#lib-g .chip', main).forEach(c => c.classList.toggle('on', c === g)); drawList(); return; }
+    if (e.target.closest('[data-act="new"]')) { const ex = await editExercise({ grupo: group || 'Peito', equipamento: 'Halter' }); if (ex) drawList(); }
   };
-  draw();
-  return { title: 'Exercícios', refresh: draw };
+  drawList();
+  return { title: 'Exercícios', refresh: drawList };
 }
 
 export function exerciseDetail(main, nav, id) {
@@ -313,21 +425,21 @@ export function exerciseDetail(main, nav, id) {
     const best = stats.bestOf(hist.flatMap(h => h.sets));
     const points = hist.slice().reverse().map(h => ({ x: fmtDate(h.treino.data, false), y: stats.bestOf(h.sets).e1rm })).filter(p => p.y);
     main.innerHTML = `
-      <div class="card">
-        <div class="h2">${esc(name)}</div>
-        <div class="muted small">${esc(ex?.grupo || '')} · ${esc(ex?.equipamento || '')}${ex && !ex.builtin ? ' · <button class="link-btn" data-act="edit">editar</button>' : ''}</div>
-        <div class="grid3">
-          <div class="stat"><b>${best.e1rm ? fmtNum(best.e1rm, 1) : '–'}</b><small>1RM est. (kg)</small></div>
-          <div class="stat"><b>${best.peso ? fmtNum(best.peso, 2) : '–'}</b><small>maior carga</small></div>
-          <div class="stat"><b>${hist.length}</b><small>sessões</small></div>
-        </div>
-        ${best.set ? `<div class="muted small">Melhor série: ${fmtKg(best.set.peso)} × ${best.set.reps}</div>` : ''}
-      </div>
-      <section class="card"><h3>Evolução do 1RM estimado</h3>${lineChart(points.slice(-30), { fmt: v => fmtNum(v, 0) })}</section>
-      <h3 class="section">Histórico</h3>
-      ${hist.map(h => `<a class="card link" href="#/treino/${h.treino.id}"><div class="row between"><b>${esc(fmtDate(h.treino.data))}</b><span class="muted small">${esc(h.treino.rotina_nome || '')}</span></div>
-        <div class="small">${h.sets.map(s => `<span class="${isWork(s.tipo) ? '' : 'muted'}">${SET_TYPES[s.tipo]?.short !== 'V' ? `<small>${SET_TYPES[s.tipo]?.short || ''}</small> ` : ''}${fmtNum(s.peso ?? 0, 2)}×${s.reps ?? '–'}${s.rpe ? ` @${fmtNum(s.rpe, 1)}` : ''}</span>`).join(' · ')}</div></a>`).join('') || '<p class="empty">Ainda não feito.</p>'}
-      ${ex && !ex.builtin ? '<button class="btn danger ghost block" data-act="del">Excluir exercício</button>' : ''}`;
+      <section class="hero">
+        <div class="row between"><span class="eyebrow">${esc([ex?.grupo, ex?.equipamento].filter(Boolean).join(' · '))}</span>
+          ${ex && !ex.builtin ? `<button class="btn soft sm" data-act="edit">${ic('edit', 'xs')} Editar</button>` : ''}</div>
+        <div class="hero-title">${esc(name)}</div>
+        <div class="kpis">${kpi(best.e1rm ? `${fmtNum(best.e1rm, 1)}` : '–', '1RM estimado (kg)', 'accent')}${kpi(best.peso ? fmtNum(best.peso, 2) : '–', 'maior carga (kg)')}${kpi(hist.length, 'sessões')}</div>
+        ${best.set ? `<span class="small muted">${ic('trophy', 'xs')} Melhor série: <b style="color:var(--text)">${fmtKg(best.set.peso)} × ${best.set.reps}</b> em ${esc(fmtDate(best.set.data))}</span>` : ''}
+      </section>
+      <section class="card"><div class="card-head"><h3>Evolução do 1RM estimado</h3><span class="tiny muted">kg</span></div>${lineChart(points.slice(-30), { fmt: v => fmtNum(v, 0) })}</section>
+      <div class="sec"><h2>Sessões</h2></div>
+      ${hist.length ? `<div class="list">${hist.map(h => `<a class="li" href="#/treino/${h.treino.id}">
+        ${datetile(h.treino.data)}
+        <span class="li-main"><span class="li-title">${esc(h.treino.rotina_nome || 'Treino livre')}</span>
+          <span class="li-sub">${h.sets.map(s => `${!isWork(s.tipo) ? SET_TYPES[s.tipo]?.short + ' ' : ''}${fmtNum(s.peso ?? 0, 2)}×${s.reps ?? '–'}${s.rpe ? `@${fmtNum(s.rpe, 1)}` : ''}`).join('  ·  ')}</span></span>
+        <span class="li-trail">${ic('chev', 'sm')}</span></a>`).join('')}</div>` : '<p class="empty">Você ainda não fez este exercício.</p>'}
+      ${ex && !ex.builtin ? `<button class="btn danger block" data-act="del">${ic('trash', 'sm')} Excluir exercício</button>` : ''}`;
   };
   main.onclick = async e => {
     const act = e.target.closest('[data-act]')?.dataset.act;
@@ -345,19 +457,24 @@ export function runs(main, nav) {
   const draw = () => {
     const rs = db.all('Corridas').sort((a, b) => b.data.localeCompare(a.data));
     const best = stats.bestRuns();
-    const month = todayStr().slice(0, 7);
-    const kmMonth = rs.filter(r => r.data.startsWith(month)).reduce((a, r) => a + (r.distancia_km || 0), 0);
+    const from30 = addDays(todayStr(), -29);
+    const mr = rs.filter(r => r.data >= from30);
+    const kmMonth = mr.reduce((a, r) => a + (r.distancia_km || 0), 0);
+    const secMonth = mr.reduce((a, r) => a + (r.duracao_seg || 0), 0);
     const weeks = stats.weeklyCounts(8, weekStart);
-    const bestCell = (b, label) => `<div class="stat"><b>${b ? fmtDuration(b.tempo) : '–'}</b><small>${label}${b ? `<br>${fmtPace(b.pace)}` : ''}</small></div>`;
+    const bestCell = (b, label) => kpi(b ? fmtDuration(b.tempo) : '–', b ? `${label} · ${fmtPace(b.pace)}` : label, b ? 'run' : '');
     main.innerHTML = `
-      <a class="btn primary block" href="#/corrida/nova">+ Registrar corrida</a>
-      <section class="card"><h3>Melhores marcas</h3>
-        <div class="grid3">${bestCell(best.k5, '5 km')}${bestCell(best.k10, '10 km')}${bestCell(best.k21, '21 km')}</div>
-        <p class="muted small">Pelo melhor ritmo em corridas de pelo menos essa distância.</p></section>
-      <section class="card"><h3>Km por semana</h3>${vbars(weeks.map(w => ({ label: fmtDate(w.ws, false), value: w.km, text: fmtNum(w.km, 1) })))}
-        <p class="muted small">Neste mês: ${fmtNum(kmMonth, 1)} km</p></section>
-      ${rs.map(r => `<a class="card link" href="#/corrida/${r.id}"><div class="row between"><b>${fmtNum(r.distancia_km, 2)} km</b><span class="muted small">${esc(fmtDate(r.data))}</span></div>
-        <div class="muted small">${fmtDuration(r.duracao_seg)} · ${fmtPace(r.distancia_km ? r.duracao_seg / r.distancia_km : null)}${r.fc_media ? ` · ${r.fc_media} bpm` : ''}</div></a>`).join('') || '<p class="empty">Nenhuma corrida registrada.</p>'}`;
+      <section class="hero run">
+        <span class="eyebrow">Últimos 30 dias</span>
+        <div class="row top-a" style="gap:6px"><span class="display" style="font-size:4rem;font-weight:800;line-height:.85">${fmtNum(kmMonth, 1)}</span><span class="display muted" style="font-size:1.5rem;align-self:flex-end">km</span></div>
+        <div class="hero-meta"><span>${ic('route', 'xs')} ${mr.length} corrida${mr.length === 1 ? '' : 's'}</span><span>${ic('clock', 'xs')} ${fmtDuration(secMonth)}</span>${kmMonth ? `<span>${ic('zap', 'xs')} ${fmtPace(secMonth / kmMonth)} médio</span>` : ''}</div>
+        <a class="btn primary big block" href="#/corrida/nova">${ic('plus', 'sm')} Registrar corrida</a>
+      </section>
+      <div class="sec"><h2>Melhores marcas</h2><span class="tiny muted">pelo melhor ritmo</span></div>
+      <div class="kpis">${bestCell(best.k5, '5 km')}${bestCell(best.k10, '10 km')}${bestCell(best.k21, '21 km')}</div>
+      <section class="card"><div class="card-head"><h3>Km por semana</h3><span class="tiny muted">últimas 8</span></div>${vbars(weeks.map(w => ({ label: fmtDate(w.ws, false), value: w.km, text: fmtNum(w.km, 1) })), 'run')}</section>
+      <div class="sec"><h2>Corridas</h2></div>
+      ${rs.length ? `<div class="list">${rs.map(runLi).join('')}</div>` : `<div class="card center"><span class="icontile run" style="margin:0 auto">${ic('run')}</span><p class="muted small">Nenhuma corrida registrada ainda.</p></div>`}`;
   };
   draw();
   return { title: 'Corridas', refresh: draw };
@@ -368,22 +485,24 @@ export function runEdit(main, nav, id) {
   const r = isNew ? { id: uid(), data: todayStr() } : db.get('Corridas', id);
   if (!r) { main.innerHTML = '<p class="empty">Corrida não encontrada.</p>'; return {}; }
   main.innerHTML = `
-    <div class="card">
-      <label>Data<input type="date" id="c-data" value="${esc(r.data)}"></label>
+    <section class="card">
       <div class="grid2">
-        <label>Distância (km)<input id="c-km" inputmode="decimal" value="${r.distancia_km ?? ''}" placeholder="5,0"></label>
-        <label>Tempo (h:mm:ss)<input id="c-dur" inputmode="numeric" value="${r.duracao_seg ? fmtDuration(r.duracao_seg) : ''}" placeholder="28:30"></label>
-        <label>FC média (bpm)<input id="c-fc" inputmode="numeric" value="${r.fc_media ?? ''}"></label>
-        <label>Elevação (m)<input id="c-el" inputmode="numeric" value="${r.elevacao_m ?? ''}"></label>
+        <label>Distância (km)<input id="c-km" class="big-input" inputmode="decimal" value="${r.distancia_km != null ? String(r.distancia_km).replace('.', ',') : ''}" placeholder="5,0"></label>
+        <label>Tempo<input id="c-dur" class="big-input" inputmode="numeric" value="${r.duracao_seg ? fmtDuration(r.duracao_seg) : ''}" placeholder="28:30"></label>
       </div>
-      <div class="muted small" id="c-pace"></div>
-      <label>Observação<textarea id="c-obs" rows="3">${esc(r.observacao || '')}</textarea></label>
-    </div>
-    <button class="btn primary block" data-act="save">Salvar</button>
-    ${isNew ? '' : '<button class="btn danger ghost block" data-act="del">Excluir corrida</button>'}`;
+      <div class="kpi run" id="c-pace-box"><span class="v" id="c-pace">–</span><span class="l">ritmo médio</span></div>
+      <label>Data<input type="date" id="c-data" value="${esc(r.data)}" max="${todayStr()}"></label>
+      <div class="grid2">
+        <label>FC média (bpm)<input id="c-fc" inputmode="numeric" value="${r.fc_media ?? ''}" placeholder="opcional"></label>
+        <label>Elevação (m)<input id="c-el" inputmode="numeric" value="${r.elevacao_m ?? ''}" placeholder="opcional"></label>
+      </div>
+      <label>Observação<textarea id="c-obs" rows="3" placeholder="Como foi?">${esc(r.observacao || '')}</textarea></label>
+    </section>
+    <button class="btn primary big block" data-act="save">${ic('check', 'sm')} Salvar corrida</button>
+    ${isNew ? '' : `<button class="btn danger block" data-act="del">${ic('trash', 'sm')} Excluir corrida</button>`}`;
   const pace = () => {
     const km = num($('#c-km', main).value), s = parseDuration($('#c-dur', main).value);
-    $('#c-pace', main).textContent = km && s ? `Ritmo: ${fmtPace(s / km)}` : '';
+    $('#c-pace', main).textContent = km && s ? fmtPace(s / km) : '–';
   };
   main.oninput = pace; pace();
   main.onclick = async e => {
@@ -409,16 +528,16 @@ function csv(rows, cols) {
 
 /** Link de configuração: #/conectar?url=...&token=... (gerado pelo script da planilha). */
 export function connect(main, nav, params) {
-  main.innerHTML = '<p class="empty">Conectando à planilha…</p>';
+  main.innerHTML = `<div class="card center" style="margin-top:40px"><span class="icontile soft" style="margin:0 auto">${ic('refresh')}</span><b>Conectando à planilha…</b></div>`;
   (async () => {
     try {
       await sync.testConnection(params.url, params.token);
       lsSet('cfg', { ...lsGet('cfg', {}), url: params.url, token: params.token });
       sync.resetSince(); await sync.sync();
-      toast('Planilha conectada ✅');
+      toast('Planilha conectada');
       nav('#/', true);
     } catch (err) {
-      main.innerHTML = `<div class="card warn"><b>Não consegui conectar</b><p class="small">${esc(err.message)}</p><a class="btn block" href="#/ajustes">Abrir ajustes</a></div>`;
+      main.innerHTML = `<div class="card"><div class="status-card"><span class="icontile danger">${ic('x')}</span><div><b>Não consegui conectar</b><p class="small muted">${esc(err.message)}</p></div></div><a class="btn soft block" href="#/ajustes">Abrir ajustes</a></div>`;
     }
   })();
   return { title: 'Conectar' };
@@ -429,38 +548,61 @@ export function settings(main, nav) {
   const draw = () => {
     const cfg = lsGet('cfg', {});
     const st = sync.getStatus();
-    const stTxt = { ok: '✅ Sincronizado', syncing: '⏳ Sincronizando…', offline: '📴 Sem internet', error: `⚠️ ${st.msg}`, off: '— não configurado', idle: '' }[st.state] || '';
+    const configured = sync.isConfigured();
+    const state = !configured ? ['warn', 'sheet', 'Planilha não conectada', 'Seus dados estão só neste aparelho.']
+      : st.state === 'error' ? ['danger', 'x', 'Erro na sincronização', st.msg]
+      : st.state === 'offline' ? ['warn', 'cloud', 'Sem internet', 'Os registros serão enviados quando voltar.']
+      : st.state === 'syncing' ? ['run', 'refresh', 'Sincronizando…', '']
+      : ['accent', 'check', 'Sincronizado com a planilha', st.last ? `Última vez ${new Date(st.last).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''];
+    const theme = cfg.theme || 'auto';
     main.innerHTML = `
-      <section class="card"><h3>Planilha (Google Sheets)</h3>
-        <p class="muted small">O jeito mais fácil é abrir no celular o link de conexão que o script da planilha mostra. Ou cole aqui a URL do App da Web (termina em <code>/exec</code>) e a chave.</p>
-        <label>URL do script<input id="cf-url" value="${esc(cfg.url || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
-        <label>Chave<input id="cf-token" value="${esc(cfg.token || '')}" autocomplete="off"></label>
-        <button class="btn primary block" data-act="save">Salvar e testar</button>
-        <div class="small">${esc(stTxt)}${st.pending ? ` · ${st.pending} pendente(s)` : ''}${st.last ? `<br><span class="muted">Última sincronização: ${new Date(st.last).toLocaleString('pt-BR')}</span>` : ''}</div>
-        <div class="row gap"><button class="btn small grow" data-act="sync">Sincronizar agora</button><button class="btn small grow" data-act="full">Baixar tudo de novo</button></div>
+      <div class="group-title">Planilha</div>
+      <section class="card">
+        <div class="status-card"><span class="icontile ${state[0]}">${ic(state[1] === 'cloud' ? 'refresh' : state[1])}</span>
+          <div class="grow"><b>${esc(state[2])}</b><div class="small muted">${esc(state[3])}${st.pending ? ` · ${st.pending} pendente(s)` : ''}</div></div></div>
+        ${configured ? `<div class="row"><button class="btn soft sm grow" data-act="sync">${ic('refresh', 'xs')} Sincronizar</button><button class="btn soft sm grow" data-act="full">${ic('download', 'xs')} Baixar tudo</button></div>` : ''}
+        <details ${configured ? '' : 'open'}>
+          <summary class="small muted" style="cursor:pointer;padding:4px 0">${configured ? 'Trocar planilha ou chave' : 'Conectar manualmente'}</summary>
+          <div class="stack" style="margin-top:10px">
+            <p class="muted small">O mais fácil é abrir no celular o link que o menu <b>Diário de Treino</b> da planilha gera. Ou cole a URL do App da Web (termina em <code>/exec</code>) e a chave.</p>
+            <label>URL do script<input id="cf-url" value="${esc(cfg.url || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+            <label>Chave<input id="cf-token" value="${esc(cfg.token || '')}" autocomplete="off"></label>
+            <button class="btn primary block" data-act="save">Salvar e testar</button>
+          </div>
+        </details>
       </section>
-      <section class="card"><h3>Treino</h3>
-        <label>Descanso padrão (segundos)<input id="cf-rest" inputmode="numeric" value="${esc(cfg.rest || 90)}"></label>
-        <label>Tema<select id="cf-theme">${[['auto', 'Automático (do celular)'], ['dark', 'Escuro'], ['light', 'Claro']].map(([v, l]) => `<option value="${v}" ${(cfg.theme || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+
+      <div class="group-title">Treino</div>
+      <section class="card">
+        <div class="grid2">
+          <label>Descanso padrão (s)<input id="cf-rest" inputmode="numeric" value="${esc(cfg.rest || 90)}" class="center"></label>
+          <label>Meta semanal (treinos)<input id="cf-goal" inputmode="numeric" value="${esc(cfg.goal || 5)}" class="center"></label>
+        </div>
+        <label>Tema<div class="seg" id="cf-theme">${[['auto', 'Automático'], ['dark', 'Escuro'], ['light', 'Claro']].map(([v, l]) => `<button class="${theme === v ? 'on' : ''}" data-theme-v="${v}">${l}</button>`).join('')}</div></label>
+        <a class="li" href="#/exercicios" style="margin:0 -16px -16px;width:auto;border-top:1px solid var(--line)"><span class="icontile">${ic('dumbbell', 'sm')}</span><span class="li-main"><span class="li-title">Biblioteca de exercícios</span><span class="li-sub">Ver e criar exercícios próprios</span></span><span class="li-trail">${ic('chev', 'sm')}</span></a>
       </section>
-      <section class="card"><h3>Exportar e backup</h3>
-        <button class="btn block" data-act="csv">Exportar séries (CSV)</button>
-        <button class="btn block" data-act="csvrun">Exportar corridas (CSV)</button>
-        <button class="btn block" data-act="json">Baixar backup completo (JSON)</button>
-        <label class="btn block">Restaurar backup (JSON)<input type="file" id="cf-import" accept="application/json,.json" hidden></label>
-      </section>
-      <section class="card"><h3>Este aparelho</h3>
+
+      <div class="group-title">Dados</div>
+      <div class="list">
+        <button class="li" data-act="csv"><span class="icontile">${ic('download', 'sm')}</span><span class="li-main"><span class="li-title">Exportar séries</span><span class="li-sub">Planilha CSV com todas as séries</span></span></button>
+        <button class="li" data-act="csvrun"><span class="icontile">${ic('download', 'sm')}</span><span class="li-main"><span class="li-title">Exportar corridas</span><span class="li-sub">Planilha CSV</span></span></button>
+        <button class="li" data-act="json"><span class="icontile">${ic('copy', 'sm')}</span><span class="li-main"><span class="li-title">Baixar backup completo</span><span class="li-sub">Arquivo JSON</span></span></button>
+        <label class="li file-li" style="cursor:pointer"><span class="icontile">${ic('upload', 'sm')}</span><span class="li-main"><span class="li-title" style="color:var(--text);font-size:.95rem">Restaurar backup</span><span class="li-sub" style="font-weight:400">Mescla um arquivo JSON aos dados atuais</span></span><input type="file" id="cf-import" accept="application/json,.json"></label>
+      </div>
+
+      <div class="group-title">Este aparelho</div>
+      <section class="card">
         <p class="muted small">Apaga os dados guardados neste celular. O que já foi para a planilha não é afetado e volta na próxima sincronização.</p>
-        <button class="btn danger ghost block" data-act="wipe">Apagar dados locais</button>
+        <button class="btn danger block" data-act="wipe">${ic('trash', 'sm')} Apagar dados locais</button>
       </section>
-      <p class="muted small center">Diário de Treino · v<span id="ver"></span></p>`;
+      <p class="version">Diário de Treino · v<span id="ver"></span></p>`;
     $('#ver', main).textContent = window.APP_VERSION || '';
   };
 
   main.onchange = e => {
     const cfg = lsGet('cfg', {});
-    if (e.target.id === 'cf-rest') { cfg.rest = num(e.target.value) || 90; lsSet('cfg', cfg); }
-    if (e.target.id === 'cf-theme') { cfg.theme = e.target.value; lsSet('cfg', cfg); window.applyTheme(); }
+    if (e.target.id === 'cf-rest') { cfg.rest = num(e.target.value) || 90; lsSet('cfg', cfg); toast('Descanso padrão salvo', 1200); }
+    if (e.target.id === 'cf-goal') { cfg.goal = Math.max(1, Math.min(7, num(e.target.value) || 5)); lsSet('cfg', cfg); toast('Meta salva', 1200); }
     if (e.target.id === 'cf-import') {
       const f = e.target.files[0]; if (!f) return;
       f.text().then(async txt => {
@@ -473,6 +615,8 @@ export function settings(main, nav) {
     }
   };
   main.onclick = async e => {
+    const tv = e.target.closest('[data-theme-v]')?.dataset.themeV;
+    if (tv) { e.preventDefault(); const cfg = lsGet('cfg', {}); cfg.theme = tv; lsSet('cfg', cfg); window.applyTheme(); draw(); return; }
     const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
     if (act === 'save') {
       const url = $('#cf-url', main).value.trim(), token = $('#cf-token', main).value.trim();
@@ -481,7 +625,7 @@ export function settings(main, nav) {
         toast('Testando conexão…');
         await sync.testConnection(url, token);
         lsSet('cfg', { ...lsGet('cfg', {}), url, token });
-        toast('Conectado! ✅'); sync.resetSince(); await sync.sync(); draw();
+        toast('Conectado!'); sync.resetSince(); await sync.sync(); draw();
       } catch (err) { modal({ title: 'Não consegui conectar', body: `<p>${esc(err.message)}</p>`, actions: [{ label: 'OK', value: 1 }] }); }
     }
     if (act === 'sync') { await sync.sync(); draw(); }

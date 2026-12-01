@@ -3,9 +3,10 @@ import * as db from './db.js';
 import * as sync from './sync.js';
 import * as V from './views.js';
 import { renderSession, initRestBar } from './session.js';
+import * as stats from './stats.js';
 import { $, $$, lsGet, debounce } from './util.js';
 
-window.APP_VERSION = '1.0.1';
+window.APP_VERSION = "2.0.0";
 
 window.applyTheme = () => {
   const t = lsGet('cfg', {}).theme || 'auto';
@@ -41,6 +42,7 @@ export function nav(hash, replace = false) {
 function route() {
   try { current.cleanup?.(); } catch { /* */ }
   const m = main();
+  m.style.animation = 'none'; void m.offsetWidth; m.style.animation = '';
   m.onclick = m.onchange = m.oninput = null;
   const hash = location.hash || '#/';
   let found = routes.find(([re]) => re.test(hash));
@@ -52,7 +54,10 @@ function route() {
   current = getView()(m, nav, params) || {};
   $('#title').textContent = current.title || '';
   document.title = current.title && current.title !== 'Diário de Treino' ? `${current.title} · Diário de Treino` : 'Diário de Treino';
-  $('#back').hidden = TOP.has(hash);
+  $("#back").hidden = TOP.has(hash);
+  document.body.classList.toggle("focus", tab === "treino");
+  document.body.dataset.route = TOP.has(hash) && tab === "home" ? "home" : "";
+  updateFab();
   $$('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   if (!current.keepScroll) window.scrollTo(0, 0);
 }
@@ -67,13 +72,16 @@ async function boot() {
   await db.open();
   initRestBar();
   $('#back').onclick = () => (history.length > 1 ? history.back() : nav('#/'));
-  $('#sync').onclick = () => nav('#/ajustes');
+  $("#sync").onclick = () => nav("#/ajustes");
+  $("#fab").onclick = () => { const a = stats.activeTreino(); if (a) nav(`#/treino/${a.id}`); else V.trainSheet(nav); };
+  window.addEventListener("scroll", () => $("#top").classList.toggle("scrolled", window.scrollY > 4), { passive: true });
   window.addEventListener('hashchange', route);
   const refresh = debounce(() => {
     if (document.querySelector('dialog[open]')) return;
     current.refresh?.();
   }, 300);
   db.onChange(refresh);
+  db.onChange(updateFab);
   sync.onStatus(syncDot);
   route();
   sync.start();
@@ -86,3 +94,10 @@ async function boot() {
 boot().catch(err => {
   main().innerHTML = `<div class="card warn"><b>Não foi possível abrir o app</b><p class="small">${String(err && err.message || err)}</p></div>`;
 });
+
+function updateFab() {
+  const a = stats.activeTreino();
+  const fab = $('#fab');
+  fab.classList.toggle('live', !!a);
+  fab.setAttribute('aria-label', a ? 'Voltar ao treino em andamento' : 'Treinar');
+}
