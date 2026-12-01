@@ -39,7 +39,12 @@ No Chrome do celular: menu **⋮ → Adicionar à tela inicial → Instalar**.
 ---
 
 ### Se precisar mudar o script depois
-Cole o novo código, salve e vá em **Implantar → Gerenciar implantações → ✏️ → Versão: Nova versão → Implantar**. A URL continua a mesma.
+1. **Extensões → Apps Script**, apague tudo, cole o `Code.gs` novo e salve.
+2. Escolha a função **`setup`** e clique em **Executar** — cria abas novas, se houver (não apaga nada).
+3. **Implantar → Gerenciar implantações → ✏️ → Versão: Nova versão → Implantar**. A URL continua a mesma, não precisa reconectar o celular.
+
+Histórico de versões do script:
+- **v2** (dez/2026): abas **Medidas** e **Perfil** (peso, % de gordura, cintura, altura, nascimento). Enquanto a planilha estiver no v1, o app guarda essas informações no celular e avisa em Ajustes; elas sobem sozinhas depois da atualização.
 
 ### Boas práticas
 - Pode olhar, filtrar e criar gráficos à vontade na planilha. Se editar um valor à mão, ele chega ao app na próxima sincronização.
