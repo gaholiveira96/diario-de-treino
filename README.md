@@ -19,6 +19,7 @@ Configuração da planilha: veja [SETUP.md](SETUP.md).
 | `js/db.js` / `js/sync.js` | armazenamento local + fila de envio / sincronização com a planilha |
 | `js/exercises.js` | biblioteca base (~160 exercícios) |
 | `apps-script/Code.gs` | backend na planilha |
+| `tools/test-strava.mjs` | testa o Code.gs (importação do Strava) com Google e Strava simulados |
 | `tools/serve.mjs` | servidor local com planilha simulada (`node tools/serve.mjs`, chave `teste`, URL `http://localhost:5190/mock/exec`) |
 
 ## Publicar uma nova versão

@@ -31,12 +31,24 @@ function treinoLi(t) {
       <span class="li-sub">${work.length} séries · ${fmtTon(vol)}${exs.length ? ' · ' + esc(exs.join(', ')) : ''}</span></span>
     <span class="li-trail">${live ? '<span class="badge accent">ao vivo</span>' : ''}${ic('chev', 'sm')}</span></a>`;
 }
+const isStrava = r => r.origem === 'strava';
 function runLi(r) {
   return `<a class="li" href="#/corrida/${r.id}">
     ${datetile(r.data, 'run')}
-    <span class="li-main"><span class="li-title">${fmtNum(r.distancia_km, 2)} km</span>
+    <span class="li-main"><span class="li-title">${fmtNum(r.distancia_km, 2)} km${r.nome ? ` <span class="muted" style="font-weight:500">· ${esc(r.nome)}</span>` : ''}</span>
       <span class="li-sub">${fmtDuration(r.duracao_seg)} · ${fmtPace(r.distancia_km ? r.duracao_seg / r.distancia_km : null)}${r.fc_media ? ` · ${r.fc_media} bpm` : ''}</span></span>
-    <span class="li-trail">${ic('chev', 'sm')}</span></a>`;
+    <span class="li-trail">${isStrava(r) ? '<span class="badge strava">Strava</span>' : ''}${ic('chev', 'sm')}</span></a>`;
+}
+
+/** Corridas lançadas à mão que parecem ser a mesma de uma importada do Strava (mesmo dia, distância parecida). */
+function duplicates() {
+  const ignored = new Set(db.getMeta('dupIgnore', []));
+  const all = db.all('Corridas');
+  const strava = all.filter(isStrava);
+  return all.filter(m => !isStrava(m) && !ignored.has(m.id)).map(m => {
+    const s = strava.find(x => x.data === m.data && Math.abs((x.distancia_km || 0) - (m.distancia_km || 0)) <= Math.max(0.3, (m.distancia_km || 0) * 0.1));
+    return s ? { manual: m, strava: s } : null;
+  }).filter(Boolean);
 }
 
 /* ---------------- Folha "Treinar" (botão central) ---------------- */
@@ -470,7 +482,15 @@ export function runs(main, nav) {
     const secMonth = mr.reduce((a, r) => a + (r.duracao_seg || 0), 0);
     const weeks = stats.weeklyCounts(8, weekStart);
     const bestCell = (b, label) => kpi(b ? fmtDuration(b.tempo) : '–', b ? `${label} · ${fmtPace(b.pace)}` : label, b ? 'run' : '');
+    const dups = duplicates();
+    const sv = db.getMeta('strava', null);
     main.innerHTML = `
+      ${dups.map(d => `<section class="card tight" style="border-color:color-mix(in srgb, var(--warn) 45%, transparent)">
+        <div class="status-card"><span class="icontile warn">${ic('copy', 'sm')}</span><div class="grow"><b>Corrida repetida?</b>
+          <div class="small muted">${esc(fmtDate(d.manual.data))}: ${fmtNum(d.manual.distancia_km, 2)} km lançada à mão e ${fmtNum(d.strava.distancia_km, 2)} km do Strava${d.strava.nome ? ` (${esc(d.strava.nome)})` : ''}.</div></div></div>
+        <div class="row"><button class="btn primary sm grow" data-dup-keep="${d.manual.id}">Ficar com a do Strava</button><button class="btn soft sm grow" data-dup-ignore="${d.manual.id}">São diferentes</button></div>
+      </section>`).join('')}
+      ${sv?.importing ? `<div class="banner" style="background:var(--run-soft);border-color:transparent"><span class="icontile strava">${ic('refresh', 'sm')}</span><span class="grow"><b>Importando seu histórico do Strava</b><span class="small muted">As corridas vão aparecendo conforme a importação avança.</span></span></div>` : ''}
       <section class="hero run">
         <span class="eyebrow">Últimos 30 dias</span>
         <div class="row top-a" style="gap:6px"><span class="display" style="font-size:4rem;font-weight:800;line-height:.85">${fmtNum(kmMonth, 1)}</span><span class="display muted" style="font-size:1.5rem;align-self:flex-end">km</span></div>
@@ -481,7 +501,14 @@ export function runs(main, nav) {
       <div class="kpis">${bestCell(best.k5, '5 km')}${bestCell(best.k10, '10 km')}${bestCell(best.k21, '21 km')}</div>
       <section class="card"><div class="card-head"><h3>Km por semana</h3><span class="tiny muted">últimas 8</span></div>${vbars(weeks.map(w => ({ label: fmtDate(w.ws, false), value: w.km, text: fmtNum(w.km, 1) })), 'run')}</section>
       <div class="sec"><h2>Corridas</h2></div>
-      ${rs.length ? `<div class="list">${rs.map(runLi).join('')}</div>` : `<div class="card center"><span class="icontile run" style="margin:0 auto">${ic('run')}</span><p class="muted small">Nenhuma corrida registrada ainda.</p></div>`}`;
+      ${rs.length ? `<div class="list">${rs.map(runLi).join('')}</div>` : `<div class="card center"><span class="icontile run" style="margin:0 auto">${ic('run')}</span><p class="muted small">Nenhuma corrida registrada ainda.</p></div>`}
+      ${!sv?.connected ? `<a class="li card" href="#/ajustes" style="min-height:0"><span class="icontile strava">${ic('zap', 'sm')}</span><span class="li-main"><span class="li-title">Importar do Strava</span><span class="li-sub">Suas corridas entram sozinhas, com todo o histórico</span></span><span class="li-trail">${ic('chev', 'sm')}</span></a>` : ''}`;
+  };
+  main.onclick = async e => {
+    const keep = e.target.closest('[data-dup-keep]')?.dataset.dupKeep;
+    if (keep) { db.remove('Corridas', keep); toast('Mantida a corrida do Strava'); draw(); return; }
+    const ign = e.target.closest('[data-dup-ignore]')?.dataset.dupIgnore;
+    if (ign) { db.setMeta('dupIgnore', [...db.getMeta('dupIgnore', []), ign]); draw(); }
   };
   draw();
   return { title: 'Corridas', refresh: draw };
@@ -492,6 +519,9 @@ export function runEdit(main, nav, id) {
   const r = isNew ? { id: uid(), data: todayStr() } : db.get('Corridas', id);
   if (!r) { main.innerHTML = '<p class="empty">Corrida não encontrada.</p>'; return {}; }
   main.innerHTML = `
+    ${isStrava(r) ? `<section class="card tight"><div class="status-card"><span class="icontile strava">${ic('run', 'sm')}</span>
+      <div class="grow"><b>${esc(r.nome || 'Corrida do Strava')}</b><div class="small muted">Importada do Strava. Se editar aqui, a mudança vale só no app e na planilha.</div></div></div>
+      <a class="btn soft block strava-link" href="https://www.strava.com/activities/${encodeURIComponent(r.strava_id)}" target="_blank" rel="noopener">Ver no Strava</a></section>` : ''}
     <section class="card">
       <div class="grid2">
         <label>Distância (km)<input id="c-km" class="big-input" inputmode="decimal" value="${r.distancia_km != null ? String(r.distancia_km).replace('.', ',') : ''}" placeholder="5,0"></label>
@@ -550,6 +580,41 @@ export function connect(main, nav, params) {
   return { title: 'Conectar' };
 }
 
+const APP_HOME = 'https://gaholiveira96.github.io/diario-de-treino/';
+function stravaCard() {
+  const sv = db.getMeta('strava', 'unset');
+  const n = db.all('Corridas').filter(isStrava).length;
+  const head = (cls, icon, title, sub) => `<div class="status-card"><span class="icontile ${cls}">${ic(icon)}</span><div class="grow"><b>${title}</b><div class="small muted">${sub}</div></div></div>`;
+  let body;
+  if (sv === null) {
+    body = `${head('', 'zap', 'Strava', 'Para importar suas corridas, atualize o script da planilha para a versão 3 (mesmos 3 passos de antes: colar o Code.gs, executar <b>setup</b> e publicar uma nova versão).')}
+      <a class="btn soft block" href="https://github.com/gaholiveira96/diario-de-treino/blob/main/apps-script/Code.gs" target="_blank" rel="noopener">${ic('copy', 'sm')} Abrir o Code.gs novo</a>`;
+  } else if (sv === 'unset') {
+    body = head('', 'zap', 'Strava', 'Toque em Sincronizar para verificar a conexão com o Strava.');
+  } else if (!sv.connected) {
+    body = `${head('strava', 'zap', 'Importar corridas do Strava', 'Uma vez só, uns 10 minutos, pelo computador.')}
+      <ol class="small" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">
+        <li>Abra <b>strava.com/settings/api</b> e crie um aplicativo:
+          <div class="tiny muted" style="margin-top:4px;line-height:1.6">
+            Nome: <code>Diário de Treino pessoal</code> · Categoria: <code>Training</code><br>
+            Site: <code>${APP_HOME}</code><br>
+            Domínio de retorno da autorização: <code>script.google.com</code><br>
+            Ícone: qualquer imagem (pode usar <a class="ink" href="${APP_HOME}icons/icon-512.png" target="_blank" rel="noopener">este</a>)</div></li>
+        <li>Na planilha: <b>Diário de Treino → Conectar Strava</b> e cole o <b>Client ID</b> e o <b>Client Secret</b> que o Strava mostrar.</li>
+        <li>Clique em <b>Autorizar no Strava</b> e confirme. Todo o histórico de corridas é importado em alguns minutos.</li>
+      </ol>
+      <a class="btn soft block" href="https://www.strava.com/settings/api" target="_blank" rel="noopener">Abrir configurações de API do Strava</a>`;
+  } else {
+    const when = sv.lastPull ? new Date(sv.lastPull).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+    body = sv.error
+      ? `${head('danger', 'x', 'Strava: algo deu errado', esc(sv.error))}`
+      : head('strava', 'check', `Strava conectado${sv.athlete ? ` · ${esc(sv.athlete)}` : ''}`,
+        sv.importing ? 'Importando seu histórico de corridas… elas vão aparecendo em Corridas.' : `${n} corrida${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'} · última busca ${when}`);
+    body += `<p class="tiny muted">O app busca corridas novas de hora em hora e sempre que você sincroniza. Para desconectar: menu <b>Diário de Treino → Desconectar Strava</b> na planilha.</p>`;
+  }
+  return `<section class="card">${body}</section>`;
+}
+
 let settingsHooked = false, redrawSettings = () => {};
 export function settings(main, nav) {
   const draw = () => {
@@ -589,6 +654,8 @@ export function settings(main, nav) {
           </div>
         </details>
       </section>
+
+      ${configured ? stravaCard() : ''}
 
       <div class="group-title">Treino</div>
       <section class="card">

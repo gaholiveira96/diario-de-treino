@@ -64,6 +64,7 @@ export function sync() {
       const res = await call('GET', { since });
       const before = serverTables().join();
       db.setMeta('serverTables', res.tables || LEGACY_TABLES);
+      db.setMeta('strava', res.strava || null);  // null = script anterior à v3
       if (serverTables().join() !== before) await push();
       await db.applyRemote(res.data);
       // margem de 2 min contra diferença de relógio entre execuções

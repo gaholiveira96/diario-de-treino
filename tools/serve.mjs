@@ -13,6 +13,8 @@ const sheet = { Treinos: new Map(), Series: new Map(), Corridas: new Map(), Roti
 const LEGACY = ['Treinos', 'Series', 'Corridas', 'Rotinas', 'Exercicios'];
 // /mock/legacy?on=1 imita o script antigo: não conhece Medidas/Perfil, ignora essas linhas e não informa `tables`.
 let legacy = false;
+// /mock/strava?state=off|on|importing|error  e  /mock/strava-add?data=AAAA-MM-DD&km=5.1 (corrida "importada")
+let strava = { connected: false };
 
 function mock(req, res, url) {
   const send0 = obj => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(obj)); };
@@ -22,7 +24,7 @@ function mock(req, res, url) {
     const since = Number(url.searchParams.get('since') || 0);
     const data = {};
     for (const [t, m] of Object.entries(sheet)) if (!legacy || LEGACY.includes(t)) data[t] = [...m.values()].filter(r => r._sync > since).map(({ _sync, ...r }) => r);
-    return send({ ok: true, serverTime: Date.now(), data });
+    return send({ ok: true, serverTime: Date.now(), ...(legacy ? {} : { strava }), data });
   }
   let body = '';
   req.on('data', c => { body += c; });
@@ -46,6 +48,17 @@ createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${port}`);
   if (url.pathname === '/mock/exec') return mock(req, res, url);
   if (url.pathname === '/mock/legacy') { legacy = url.searchParams.get('on') === '1'; res.writeHead(200); return res.end('legacy=' + legacy); }
+  if (url.pathname === "/mock/strava") {
+    const st = url.searchParams.get("state");
+    strava = st === "off" ? { connected: false } : { connected: true, athlete: "Atleta Teste", importing: st === "importing", lastPull: Date.now(), error: st === "error" ? "O Strava não aceitou mais a autorização. Use o menu Conectar Strava de novo." : "" };
+    res.writeHead(200); return res.end(JSON.stringify(strava));
+  }
+  if (url.pathname === "/mock/strava-add") {
+    const sid = String(Math.floor(Math.random() * 1e10));
+    const km = Number(url.searchParams.get("km") || 5);
+    sheet.Corridas.set("strava-" + sid, { id: "strava-" + sid, data: url.searchParams.get("data"), distancia_km: km, duracao_seg: Math.round(km * 330), fc_media: 152, elevacao_m: 35, observacao: "", nome: url.searchParams.get("nome") || "Corrida matinal", origem: "strava", strava_id: sid, excluido: "", _sync: Date.now() });
+    res.writeHead(200); return res.end("ok " + sid);
+  }
   if (url.pathname === '/mock/sheet') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(Object.fromEntries(Object.entries(sheet).map(([k, m]) => [k, [...m.values()]])))); }
   let p = normalize(decodeURIComponent(url.pathname)).replace(/^[\\/]+/, '');
   if (!p || p.endsWith('/') || p.endsWith('\\')) p += 'index.html';

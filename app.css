@@ -578,3 +578,9 @@ body[data-route="home"] main { padding-top: 0; }
 .spark circle { fill: var(--accent); }
 .body-cta { flex-direction: row; text-align: left; width: 100%; color: inherit; font: inherit; }
 button.pr-row:active { background: var(--surface-3); }
+
+/* ---------- Strava ---------- */
+:root { --strava: #fc4c02; }
+.badge.strava { background: rgba(252, 76, 2, .14); color: var(--strava); }
+.icontile.strava { background: var(--strava); color: #fff; }
+.strava-link { color: var(--strava); font-weight: 700; }
