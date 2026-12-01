@@ -7,7 +7,7 @@ import { renderSession, initRestBar } from './session.js';
 import * as stats from './stats.js';
 import { $, $$, lsGet, debounce } from './util.js';
 
-window.APP_VERSION = "2.2.0";
+window.APP_VERSION = "2.2.1";
 
 window.applyTheme = () => {
   const t = lsGet('cfg', {}).theme || 'auto';

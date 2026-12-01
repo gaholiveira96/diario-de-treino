@@ -502,7 +502,7 @@ export function runs(main, nav) {
       <section class="card"><div class="card-head"><h3>Km por semana</h3><span class="tiny muted">últimas 8</span></div>${vbars(weeks.map(w => ({ label: fmtDate(w.ws, false), value: w.km, text: fmtNum(w.km, 1) })), 'run')}</section>
       <div class="sec"><h2>Corridas</h2></div>
       ${rs.length ? `<div class="list">${rs.map(runLi).join('')}</div>` : `<div class="card center"><span class="icontile run" style="margin:0 auto">${ic('run')}</span><p class="muted small">Nenhuma corrida registrada ainda.</p></div>`}
-      ${!sv?.connected ? `<a class="li card" href="#/ajustes" style="min-height:0"><span class="icontile strava">${ic('zap', 'sm')}</span><span class="li-main"><span class="li-title">Importar do Strava</span><span class="li-sub">Suas corridas entram sozinhas, com todo o histórico</span></span><span class="li-trail">${ic('chev', 'sm')}</span></a>` : ''}`;
+      `;  // convite do Strava escondido enquanto a integração está em stand-by (só aparece se já estiver conectado)
   };
   main.onclick = async e => {
     const keep = e.target.closest('[data-dup-keep]')?.dataset.dupKeep;
@@ -655,7 +655,7 @@ export function settings(main, nav) {
         </details>
       </section>
 
-      ${configured ? stravaCard() : ''}
+      ${configured && db.getMeta('strava', null)?.connected ? stravaCard() : ''}
 
       <div class="group-title">Treino</div>
       <section class="card">
