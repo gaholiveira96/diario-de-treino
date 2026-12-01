@@ -564,3 +564,17 @@ dialog::backdrop { background: rgba(5, 6, 8, .6); backdrop-filter: blur(3px); -w
 body[data-route="home"] .top h1 { font-size: 2.3rem; font-weight: 800; line-height: 1.05; transition: font-size .25s var(--ease); }
 body[data-route="home"] .top.scrolled h1 { font-size: 1.35rem; font-weight: 700; }
 body[data-route="home"] main { padding-top: 0; }
+.chart.run .line { stroke: var(--run); } .chart.run .dot { stroke: var(--run); } .chart.run .dot.last { fill: var(--run); }
+.chart.warn .line { stroke: var(--warn); } .chart.warn .dot { stroke: var(--warn); } .chart.warn .dot.last { fill: var(--warn); }
+
+/* ---------- corpo ---------- */
+.seg a { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: 11px; font-size: .84rem; font-weight: 600; color: var(--muted); transition: background .2s, color .2s; }
+.seg a.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+.seg.switch { padding: 5px; border-radius: 17px; }
+.seg.switch a { height: 42px; font-size: .92rem; border-radius: 13px; }
+.seg.switch a.on .ic { color: var(--accent-ink); }
+.spark { flex: none; }
+.spark polyline { fill: none; stroke: var(--accent-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spark circle { fill: var(--accent); }
+.body-cta { flex-direction: row; text-align: left; width: 100%; color: inherit; font: inherit; }
+button.pr-row:active { background: var(--surface-3); }

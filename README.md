@@ -14,6 +14,7 @@ Configuração da planilha: veja [SETUP.md](SETUP.md).
 | `js/app.js` | inicialização e rotas |
 | `js/views.js` | telas: início, histórico, rotinas, progresso, exercícios, corridas, ajustes |
 | `js/session.js` | treino ao vivo, edição de treino, cronômetro de descanso |
+| `js/body.js` | corpo: perfil, peso, metabolismo basal (Mifflin-St Jeor / Katch-McArdle) e gráficos |
 | `js/stats.js` | consultas: recordes, 1RM (Epley), volume, grupos parados |
 | `js/db.js` / `js/sync.js` | armazenamento local + fila de envio / sincronização com a planilha |
 | `js/exercises.js` | biblioteca base (~160 exercícios) |

@@ -163,3 +163,55 @@ export function bestRuns() {
   };
   return { k5: best(5), k10: best(10), k21: best(21.1) };
 }
+
+/* ---------------- Corpo: perfil, medidas e metabolismo ---------------- */
+
+export const ACTIVITY = [
+  { f: 1.2, label: 'Sedentário', sub: 'Pouco ou nenhum exercício' },
+  { f: 1.375, label: 'Leve', sub: '1 a 3 treinos por semana' },
+  { f: 1.55, label: 'Moderado', sub: '3 a 5 treinos por semana' },
+  { f: 1.725, label: 'Alto', sub: '6 a 7 treinos por semana' },
+  { f: 1.9, label: 'Muito alto', sub: 'Treino 2x ao dia ou trabalho físico' },
+];
+
+export function profile() { return db.get('Perfil', 'perfil') || null; }
+export function medidas() { return db.all('Medidas').filter(m => m.data && m.peso).sort((a, b) => a.data.localeCompare(b.data)); }
+
+/** Idade em anos completos numa data. */
+export function ageAt(nascimento, date = todayStr()) {
+  if (!nascimento) return null;
+  const [y, m, d] = nascimento.split('-').map(Number), [Y, M, D] = date.split('-').map(Number);
+  return Y - y - ((M < m || (M === m && D < d)) ? 1 : 0);
+}
+
+/** Metabolismo basal — Mifflin-St Jeor (kcal/dia). */
+export function bmrMifflin({ sexo, peso, altura, idade }) {
+  if (!peso || !altura || idade === null || idade === undefined || !sexo) return null;
+  return 10 * peso + 6.25 * altura - 5 * idade + (sexo === 'F' ? -161 : 5);
+}
+/** Metabolismo basal pela massa magra — Katch-McArdle (precisa do % de gordura). */
+export function bmrKatch(peso, gordura) {
+  if (!peso || !gordura) return null;
+  return 370 + 21.6 * peso * (1 - gordura / 100);
+}
+export function imc(peso, alturaCm) { return peso && alturaCm ? peso / (alturaCm / 100) ** 2 : null; }
+export function imcLabel(v) {
+  if (!v) return '';
+  return v < 18.5 ? 'abaixo do peso' : v < 25 ? 'faixa saudável' : v < 30 ? 'sobrepeso' : 'obesidade';
+}
+
+/** Sessões por semana (musculação + corrida) nas últimas 4 semanas → nível de atividade sugerido. */
+export function suggestedActivity() {
+  const from = addDays(todayStr(), -27);
+  const n = db.all('Treinos').filter(t => t.data >= from).length + db.all('Corridas').filter(c => c.data >= from).length;
+  const perWeek = n / 4;
+  const idx = perWeek < 1 ? 0 : perWeek < 3 ? 1 : perWeek < 5.5 ? 2 : perWeek < 8 ? 3 : 4;
+  return { perWeek, idx, level: ACTIVITY[idx] };
+}
+
+/** Valor da medida mais próxima (anterior ou igual) de uma data. */
+export function weightOn(date) {
+  let v = null;
+  for (const m of medidas()) { if (m.data <= date) v = m; else break; }
+  return v;
+}

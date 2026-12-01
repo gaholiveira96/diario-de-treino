@@ -1,6 +1,6 @@
 // Armazenamento local (IndexedDB) com cópia em memória e fila de envio para a planilha.
-export const TABLES = ['Treinos', 'Series', 'Corridas', 'Rotinas', 'Exercicios'];
-const NUMERIC = new Set(['ordem_exercicio', 'ordem_serie', 'peso', 'reps', 'rpe', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'ordem']);
+export const TABLES = ['Treinos', 'Series', 'Corridas', 'Rotinas', 'Exercicios', 'Medidas', 'Perfil'];
+const NUMERIC = new Set(['ordem_exercicio', 'ordem_serie', 'peso', 'reps', 'rpe', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'ordem', 'gordura', 'cintura', 'altura', 'atividade']);
 
 const state = Object.fromEntries(TABLES.map(t => [t, new Map()]));
 const queue = new Map();   // "Tabela:id" -> versão
@@ -14,12 +14,12 @@ function tx(stores, mode = 'readonly') { return idb.transaction(stores, mode); }
 
 export async function open() {
   idb = await new Promise((res, rej) => {
-    const r = indexedDB.open('diario-treino', 1);
+    const r = indexedDB.open('diario-treino', 2);
     r.onupgradeneeded = () => {
       const db = r.result;
-      TABLES.forEach(t => db.createObjectStore(t, { keyPath: 'id' }));
-      db.createObjectStore('queue');
-      db.createObjectStore('meta');
+      TABLES.forEach(t => { if (!db.objectStoreNames.contains(t)) db.createObjectStore(t, { keyPath: 'id' }); });
+      if (!db.objectStoreNames.contains('queue')) db.createObjectStore('queue');
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -97,11 +97,12 @@ export async function applyRemote(data) {
   return changed.size;
 }
 
-export function pendingOps(limit = 400) {
+export function pendingOps(limit = 400, allowed = null) {
   const ops = [];
   for (const [key, ver] of queue) {
     const i = key.indexOf(':');
     const table = key.slice(0, i), id = key.slice(i + 1);
+    if (allowed && !allowed.includes(table)) continue;
     const row = state[table]?.get(id);
     if (row) ops.push({ key, ver, table, row });
     if (ops.length >= limit) break;
@@ -109,6 +110,8 @@ export function pendingOps(limit = 400) {
   return ops;
 }
 export function pendingCount() { return queue.size; }
+/** Tabelas com alterações esperando envio. */
+export function pendingTables() { return new Set([...queue.keys()].map(k => k.slice(0, k.indexOf(':')))); }
 export function ackOps(ops) {
   const t = tx(['queue'], 'readwrite');
   ops.forEach(op => { if (queue.get(op.key) === op.ver) { queue.delete(op.key); t.objectStore('queue').delete(op.key); } });

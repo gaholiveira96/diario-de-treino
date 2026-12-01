@@ -10,6 +10,15 @@ let timer;
 // Com várias contas Google logadas, a URL copiada vem com /u/1/ — e essa versão não abre sem login.
 export function cleanUrl(url) { return String(url || '').trim().replace(/\/macros\/u\/\d+\//, '/macros/'); }
 export function config() { const c = lsGet('cfg', {}); return c.url ? { ...c, url: cleanUrl(c.url) } : c; }
+/** Tabelas que o script da planilha conhece. Scripts antigos não informam; neles só existiam estas. */
+export const LEGACY_TABLES = ['Treinos', 'Series', 'Corridas', 'Rotinas', 'Exercicios'];
+export function serverTables() { return db.getMeta('serverTables', null) || LEGACY_TABLES; }
+/** Há dados esperando uma versão nova do script da planilha? */
+export function needsScriptUpdate() {
+  if (!isConfigured()) return false;
+  const known = serverTables();
+  return [...db.pendingTables()].some(t => !known.includes(t));
+}
 export function isConfigured() { const c = config(); return !!(c.url && c.token); }
 export function getStatus() { return { ...status, pending: db.pendingCount(), last: db.getMeta('lastSyncAt') }; }
 export function onStatus(fn) { statusListeners.push(fn); }
@@ -38,14 +47,24 @@ export function sync() {
     if (!navigator.onLine) { setStatus('offline'); return; }
     setStatus('syncing');
     try {
-      for (let guard = 0; guard < 50; guard++) {
-        const ops = db.pendingOps(400);
-        if (!ops.length) break;
-        await call('POST', null, { ops: ops.map(o => ({ table: o.table, row: o.row })) });
-        db.ackOps(ops);
-      }
+      // só envia (e só dá baixa) nas tabelas que o script da planilha conhece —
+      // um script antigo ignoraria as novas e a alteração se perderia.
+      const push = async () => {
+        const allowed = serverTables();
+        for (let guard = 0; guard < 50; guard++) {
+          const ops = db.pendingOps(400, allowed);
+          if (!ops.length) break;
+          const r = await call('POST', null, { ops: ops.map(o => ({ table: o.table, row: o.row })) });
+          if (r.tables) db.setMeta('serverTables', r.tables);
+          db.ackOps(ops);
+        }
+      };
+      await push();
       const since = db.getMeta('serverSince', 0);
       const res = await call('GET', { since });
+      const before = serverTables().join();
+      db.setMeta('serverTables', res.tables || LEGACY_TABLES);
+      if (serverTables().join() !== before) await push();
       await db.applyRemote(res.data);
       // margem de 2 min contra diferença de relógio entre execuções
       db.setMeta('serverSince', Math.max(0, res.serverTime - 120000));

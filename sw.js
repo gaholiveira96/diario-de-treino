@@ -1,9 +1,9 @@
 // Service worker: deixa o app abrir sem internet. Troque VERSION a cada publicação.
-const VERSION = 'v2.0.1';
+const VERSION = 'v2.1.0';
 const CACHE = 'treino-' + VERSION;
 const SHELL = [
   './', 'index.html', 'app.css', 'manifest.webmanifest',
-  'js/app.js', 'js/db.js', 'js/sync.js', 'js/util.js', 'js/ui.js', 'js/stats.js', 'js/session.js', 'js/views.js', 'js/exercises.js',
+  'js/app.js', 'js/db.js', 'js/sync.js', 'js/util.js', 'js/ui.js', 'js/stats.js', 'js/session.js', 'js/views.js', 'js/body.js', 'js/exercises.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 

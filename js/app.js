@@ -2,11 +2,12 @@
 import * as db from './db.js';
 import * as sync from './sync.js';
 import * as V from './views.js';
+import * as B from './body.js';
 import { renderSession, initRestBar } from './session.js';
 import * as stats from './stats.js';
 import { $, $$, lsGet, debounce } from './util.js';
 
-window.APP_VERSION = "2.0.1";
+window.APP_VERSION = "2.1.0";
 
 window.applyTheme = () => {
   const t = lsGet('cfg', {}).theme || 'auto';
@@ -21,6 +22,7 @@ const routes = [
   [/^#\/rotinas$/, () => V.routines, 'rotinas'],
   [/^#\/rotina\/(.+)$/, () => V.routineEdit, 'rotinas'],
   [/^#\/progresso$/, () => V.progress, 'progresso'],
+  [/^#\/corpo$/, () => B.body, 'progresso'],
   [/^#\/exercicios$/, () => V.library, 'progresso'],
   [/^#\/exercicio\/(.+)$/, () => V.exerciseDetail, 'progresso'],
   [/^#\/corridas$/, () => V.runs, 'corridas'],
@@ -29,7 +31,7 @@ const routes = [
   [/^#\/ajustes$/, () => V.settings, ''],
   [/^#\/conectar\?(.*)$/, () => V.connect, ''],
 ];
-const TOP = new Set(['#/', '#/historico', '#/rotinas', '#/progresso', '#/corridas', '']);
+const TOP = new Set(['#/', '#/historico', '#/rotinas', '#/progresso', '#/corpo', '#/corridas', '']);
 
 let current = {};
 const main = () => $('#main');

@@ -143,14 +143,17 @@ export function ring(value, max, { size = 86, stroke = 9, cls = '', inner = '' }
 
 let chartId = 0;
 /** Gráfico de linha com área em SVG. points = [{x: label, y: number}] */
-export function lineChart(points, { height = 150, fmt = v => v } = {}) {
+export function lineChart(points, { height = 150, fmt = v => v, color = "accent" } = {}) {
   if (points.length < 2) return '<p class="muted small">Registre mais sessões para ver a evolução.</p>';
   const id = 'g' + (++chartId);
   const W = 320, H = height, L = 30, R = 10, T = 18, B = 22;
   const ys = points.map(p => p.y);
   let min = Math.min(...ys), max = Math.max(...ys);
   const pad = (max - min) * 0.15 || 1; min -= pad; max += pad;
-  const sx = i => L + (i * (W - L - R)) / (points.length - 1);
+  // com `t` (timestamp) o eixo X respeita a distância entre as datas
+  const ts = points.every(p => p.t !== undefined) ? points.map(p => p.t) : null;
+  const t0 = ts ? ts[0] : 0, tSpan = ts ? (ts[ts.length - 1] - t0) || 1 : 1;
+  const sx = i => L + ((ts ? (ts[i] - t0) / tSpan : i / (points.length - 1)) * (W - L - R));
   const sy = v => T + (1 - (v - min) / (max - min)) * (H - T - B);
   const pts = points.map((p, i) => [sx(i), sy(p.y)]);
   // curva suave (Catmull-Rom → Bézier)
@@ -163,8 +166,8 @@ export function lineChart(points, { height = 150, fmt = v => v } = {}) {
   const last = pts[pts.length - 1];
   const area = `${d} L${last[0].toFixed(1)},${H - B} L${pts[0][0].toFixed(1)},${H - B} Z`;
   const hi = Math.max(...ys), lo = Math.min(...ys);
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução">
-    <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".35"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+  return `<svg class="chart ${color}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução">
+    <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--${color})" stop-opacity=".35"/><stop offset="1" stop-color="var(--${color})" stop-opacity="0"/></linearGradient></defs>
     <line x1="${L}" x2="${W - R}" y1="${sy(hi)}" y2="${sy(hi)}" class="grid"/>
     <line x1="${L}" x2="${W - R}" y1="${sy(lo)}" y2="${sy(lo)}" class="grid"/>
     <text x="0" y="${sy(hi) + 3.5}" class="axis">${esc(fmt(hi))}</text>

@@ -9,6 +9,7 @@ import {
   fmtPace, relDay, e1rm, isWork, MONTHS, lsGet, lsSet, download, SET_TYPES, ic, fmtLong, greeting, WEEKDAY_SHORT,
 } from './util.js';
 import { toast, modal, confirmBox, choose, pickExercise, editExercise, lineChart, hbars, vbars, ring } from './ui.js';
+import { progressSwitch, homeBodyCard, medidaSheet } from "./body.js";
 
 const goal = () => Number(lsGet('cfg', {}).goal || 5);
 const routinesSorted = () => db.all('Rotinas').sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
@@ -60,6 +61,7 @@ export async function trainSheet(nav) {
     { sep: next || rots.length ? 'Ou' : 'Começar' },
     { icon: 'plus', tile: next ? '' : 'accent', label: 'Treino livre', sub: 'Escolha os exercícios na hora', value: 'free' },
     { icon: 'run', tile: 'run', label: 'Registrar corrida', sub: 'Distância, tempo e ritmo', value: 'run' },
+    { icon: "scale", label: "Registrar peso", sub: "Peso, gordura e cintura", value: "weigh" },
     { icon: 'history', label: 'Treino de outro dia', sub: 'Lançar algo que já foi feito', value: 'past' },
     { icon: 'edit', label: routinesSorted().length ? 'Gerenciar rotinas' : 'Criar minha primeira rotina', sub: 'Monte sua divisão (A, B, C…)', value: 'routines' },
   ];
@@ -69,6 +71,7 @@ export async function trainSheet(nav) {
   if (pick === 'free') nav(`#/treino/${startWorkout(null).id}`);
   if (pick === 'run') nav('#/corrida/nova');
   if (pick === 'past') pastWorkout(nav);
+  if (pick === "weigh") medidaSheet();
   if (pick === 'routines') nav(routinesSorted().length ? '#/rotinas' : '#/rotina/nova');
 }
 
@@ -143,6 +146,8 @@ export function home(main, nav) {
       <div class="kpis">${kpi(week.sets, 'séries')}${kpi(fmtTon(week.volume).replace(/ (kg|t)$/, '<small>$1</small>'), 'volume')}${kpi(`${fmtNum(week.km, 1)}<small>km</small>`, 'corrida', 'run')}</div>
     </section>
 
+    ${homeBodyCard()}
+
     <div class="sec"><h2>Recuperação</h2><span class="tiny muted">dias desde o último treino</span></div>
     <section class="card tight">
       <div class="muscles">${rec.map(r => `<div class="mus ${musClass(r)}"><b>${musVal(r)}</b><span>${esc(r.grupo)}</span></div>`).join('')}</div>
@@ -177,6 +182,7 @@ export function home(main, nav) {
     if (act === 'start') nav(`#/treino/${startWorkout(next).id}`);
     if (act === 'free') nav(`#/treino/${startWorkout(null).id}`);
     if (act === 'choose') trainSheet(nav);
+    if (act === "weigh") medidaSheet();
   };
   return { title: `${greeting()}.`, docTitle: 'Diário de Treino', refresh: () => { clearInterval(clock); home(main, nav); }, cleanup: () => clearInterval(clock) };
 }
@@ -352,6 +358,7 @@ export function progress(main, nav) {
     const exList = [...exLast.entries()].sort((a, b) => b[1].d.localeCompare(a[1].d)).slice(0, 20);
     const perWeek = period / 7;
     main.innerHTML = `
+      ${progressSwitch("treino")}
       <div class="seg">${[7, 30, 90, 365].map(p => `<button class="${p === period ? 'on' : ''}" data-p="${p}">${p === 365 ? '1 ano' : p + ' dias'}</button>`).join('')}</div>
       <div class="kpis two">
         ${kpi(sum.treinos, 'treinos')}${kpi(sum.sets, 'séries válidas')}
@@ -557,6 +564,17 @@ export function settings(main, nav) {
     const theme = cfg.theme || 'auto';
     main.innerHTML = `
       <div class="group-title">Planilha</div>
+      ${sync.needsScriptUpdate() ? `<section class="card" style="border-color:color-mix(in srgb, var(--warn) 45%, transparent)">
+        <div class="status-card"><span class="icontile warn">${ic('sheet')}</span><div class="grow"><b>Atualize o script da planilha</b>
+          <div class="small muted">O app ganhou a aba Corpo. Seus registros de peso e perfil estão guardados neste celular e sobem assim que a planilha tiver a versão nova do script.</div></div></div>
+        <ol class="small" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px">
+          <li>Na planilha: <b>Extensões → Apps Script</b>, apague tudo e cole o <b>Code.gs</b> novo. Salve.</li>
+          <li>Escolha a função <b>setup</b> e clique em <b>Executar</b> (cria as abas Medidas e Perfil; não apaga nada).</li>
+          <li><b>Implantar → Gerenciar implantações → ✏️ → Versão: Nova versão → Implantar</b>. A URL continua a mesma.</li>
+        </ol>
+        <a class="btn soft block" href="https://github.com/gaholiveira96/diario-de-treino/blob/main/apps-script/Code.gs" target="_blank" rel="noopener">${ic('copy', 'sm')} Abrir o Code.gs novo</a>
+        <button class="btn soft block" data-act="sync">${ic('refresh', 'sm')} Já atualizei — sincronizar</button>
+      </section>` : ''}
       <section class="card">
         <div class="status-card"><span class="icontile ${state[0]}">${ic(state[1] === 'cloud' ? 'refresh' : state[1])}</span>
           <div class="grow"><b>${esc(state[2])}</b><div class="small muted">${esc(state[3])}${st.pending ? ` · ${st.pending} pendente(s)` : ''}</div></div></div>
@@ -586,6 +604,7 @@ export function settings(main, nav) {
       <div class="list">
         <button class="li" data-act="csv"><span class="icontile">${ic('download', 'sm')}</span><span class="li-main"><span class="li-title">Exportar séries</span><span class="li-sub">Planilha CSV com todas as séries</span></span></button>
         <button class="li" data-act="csvrun"><span class="icontile">${ic('download', 'sm')}</span><span class="li-main"><span class="li-title">Exportar corridas</span><span class="li-sub">Planilha CSV</span></span></button>
+        <button class="li" data-act="csvbody"><span class="icontile">${ic('download', 'sm')}</span><span class="li-main"><span class="li-title">Exportar medidas</span><span class="li-sub">Peso, gordura e cintura em CSV</span></span></button>
         <button class="li" data-act="json"><span class="icontile">${ic('copy', 'sm')}</span><span class="li-main"><span class="li-title">Baixar backup completo</span><span class="li-sub">Arquivo JSON</span></span></button>
         <label class="li file-li" style="cursor:pointer"><span class="icontile">${ic('upload', 'sm')}</span><span class="li-main"><span class="li-title" style="color:var(--text);font-size:.95rem">Restaurar backup</span><span class="li-sub" style="font-weight:400">Mescla um arquivo JSON aos dados atuais</span></span><input type="file" id="cf-import" accept="application/json,.json"></label>
       </div>
@@ -636,6 +655,7 @@ export function settings(main, nav) {
         .sort((a, b) => a.data.localeCompare(b.data) || a.treino_id.localeCompare(b.treino_id) || (a.ordem_exercicio - b.ordem_exercicio) || (a.ordem_serie - b.ordem_serie));
       download(`series-${todayStr()}.csv`, csv(rows, ['data', 'treino', 'exercicio_nome', 'grupo', 'ordem_serie', 'tipo', 'peso', 'reps', 'rpe', 'e1rm', 'observacao']), 'text/csv');
     }
+    if (act === 'csvbody') download(`medidas-${todayStr()}.csv`, csv(db.all('Medidas').sort((a, b) => a.data.localeCompare(b.data)), ['data', 'peso', 'gordura', 'cintura', 'observacao']), 'text/csv');
     if (act === 'csvrun') download(`corridas-${todayStr()}.csv`, csv(db.all('Corridas'), ['data', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'observacao']), 'text/csv');
     if (act === 'json') download(`backup-treinos-${todayStr()}.json`, JSON.stringify(db.dump()), 'application/json');
     if (act === 'wipe') {

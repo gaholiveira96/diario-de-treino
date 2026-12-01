@@ -1,5 +1,5 @@
 /**
- * Diário de Treino — backend na planilha.
+ * Diário de Treino — backend na planilha. Versão 2 (abas Medidas e Perfil).
  *
  * Como usar (resumo; o passo a passo completo está no SETUP.md):
  *   1. Planilha nova > Extensões > Apps Script > cole este arquivo inteiro.
@@ -15,13 +15,15 @@ var SCHEMA = {
                'tipo', 'peso', 'reps', 'rpe', 'observacao'],
   Corridas:   ['id', 'data', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'observacao'],
   Rotinas:    ['id', 'nome', 'ordem', 'itens'],
-  Exercicios: ['id', 'nome', 'grupo', 'equipamento']
+  Exercicios: ['id', 'nome', 'grupo', 'equipamento'],
+  Medidas:    ['id', 'data', 'peso', 'gordura', 'cintura', 'observacao'],
+  Perfil:     ['id', 'sexo', 'nascimento', 'altura', 'atividade']
 };
 // Colunas de controle, no fim de cada aba.
 var META = ['atualizado_em', 'excluido', '_sync'];
 // Colunas numéricas (o resto é gravado como texto puro, para o Sheets não converter).
 var NUMERIC = { ordem_exercicio: 1, ordem_serie: 1, peso: 1, reps: 1, rpe: 1, distancia_km: 1, duracao_seg: 1,
-                fc_media: 1, elevacao_m: 1, ordem: 1, _sync: 1 };
+                fc_media: 1, elevacao_m: 1, ordem: 1, gordura: 1, cintura: 1, altura: 1, atividade: 1, _sync: 1 };
 
 function headersOf(table) { return SCHEMA[table].concat(META); }
 
@@ -103,7 +105,7 @@ function checkToken(token) {
 
 function cellOut(v, header, tz) {
   if (v instanceof Date) {
-    return Utilities.formatDate(v, tz, header === 'data' ? 'yyyy-MM-dd' : "yyyy-MM-dd'T'HH:mm:ss");
+    return Utilities.formatDate(v, tz, (header === 'data' || header === 'nascimento') ? 'yyyy-MM-dd' : "yyyy-MM-dd'T'HH:mm:ss");
   }
   return v;
 }
@@ -133,7 +135,7 @@ function doGet(e) {
         out[table].push(obj);
       });
     });
-    return json({ ok: true, serverTime: serverTime, data: out });
+    return json({ ok: true, serverTime: serverTime, tables: Object.keys(SCHEMA), data: out });
   } catch (err) {
     return json({ ok: false, error: String(err.message || err) });
   }
@@ -182,7 +184,7 @@ function doPost(e) {
         sh.getRange(start, 1, appends.length, headers.length).setValues(appends);
       }
     });
-    return json({ ok: true, serverTime: now });
+    return json({ ok: true, serverTime: now, tables: Object.keys(SCHEMA) });
   } catch (err) {
     return json({ ok: false, error: String(err.message || err) });
   } finally {
