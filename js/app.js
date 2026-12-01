@@ -6,7 +6,7 @@ import { renderSession, initRestBar } from './session.js';
 import * as stats from './stats.js';
 import { $, $$, lsGet, debounce } from './util.js';
 
-window.APP_VERSION = "2.0.0";
+window.APP_VERSION = "2.0.1";
 
 window.applyTheme = () => {
   const t = lsGet('cfg', {}).theme || 'auto';
@@ -53,13 +53,15 @@ function route() {
   const params = /^#\/(historico|conectar)/.test(hash) ? Object.fromEntries(new URLSearchParams(rawArg)) : arg;
   current = getView()(m, nav, params) || {};
   $('#title').textContent = current.title || '';
-  document.title = current.title && current.title !== 'Diário de Treino' ? `${current.title} · Diário de Treino` : 'Diário de Treino';
+  const t = current.docTitle || current.title;
+  document.title = t && t !== 'Diário de Treino' ? `${t} · Diário de Treino` : 'Diário de Treino';
   $("#back").hidden = TOP.has(hash);
   document.body.classList.toggle("focus", tab === "treino");
   document.body.dataset.route = TOP.has(hash) && tab === "home" ? "home" : "";
   updateFab();
   $$('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   if (!current.keepScroll) window.scrollTo(0, 0);
+  $('#top').classList.toggle('scrolled', window.scrollY > 4);
 }
 
 function syncDot(st) {

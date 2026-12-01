@@ -1,14 +1,5 @@
-  if (e.request.method !== "GET") return;
-  // fontes do Google: usa o cache e atualiza em segundo plano
-  if (/fonts.(googleapis|gstatic).com$/.test(url.hostname)) {
-    e.respondWith(caches.open(CACHE).then(c => c.match(e.request).then(hit => {
-      const net = fetch(e.request).then(res => { if (res.ok || res.type === "opaque") c.put(e.request, res.clone()); return res; }).catch(() => hit);
-      return hit || net;
-    })));
-    return;
-  }
-  if (url.origin !== location.origin) return;// Service worker: deixa o app abrir sem internet. Troque VERSION a cada publicação.
-const VERSION = 'v2.0.0';
+// Service worker: deixa o app abrir sem internet. Troque VERSION a cada publicação.
+const VERSION = 'v2.0.1';
 const CACHE = 'treino-' + VERSION;
 const SHELL = [
   './', 'index.html', 'app.css', 'manifest.webmanifest',

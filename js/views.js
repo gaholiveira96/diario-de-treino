@@ -127,7 +127,7 @@ export function home(main, nav) {
   const left = Math.max(0, g - done);
 
   main.innerHTML = `
-    <div class="greet"><span class="eyebrow">${esc(fmtLong(todayStr()))}</span><div class="h1">${greeting()}.</div></div>
+    <div class="greet"><span class="eyebrow">${esc(fmtLong(todayStr()))}</span></div>
     ${!sync.isConfigured() ? `<a class="banner" href="#/ajustes"><span class="icontile">${ic('sheet', 'sm')}</span><span class="grow"><b>Conecte sua planilha</b><span class="small muted">Seus treinos estão só neste aparelho.</span></span>${ic('chev', 'sm')}</a>` : ''}
     ${hero}
 
@@ -178,7 +178,7 @@ export function home(main, nav) {
     if (act === 'free') nav(`#/treino/${startWorkout(null).id}`);
     if (act === 'choose') trainSheet(nav);
   };
-  return { title: '', refresh: () => { clearInterval(clock); home(main, nav); }, cleanup: () => clearInterval(clock) };
+  return { title: `${greeting()}.`, docTitle: 'Diário de Treino', refresh: () => { clearInterval(clock); home(main, nav); }, cleanup: () => clearInterval(clock) };
 }
 
 /* ---------------- Histórico ---------------- */

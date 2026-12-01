@@ -559,6 +559,8 @@ dialog::backdrop { background: rgba(5, 6, 8, .6); backdrop-filter: blur(3px); -w
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 /* no início a saudação sobe para a linha do topo */
-body[data-route="home"] main { margin-top: -54px; }
-body[data-route="home"] .greet { padding-right: 56px; }
 .vbar-v { min-height: 14px; }
+/* início: a saudação é o título grande da barra e encolhe ao rolar */
+body[data-route="home"] .top h1 { font-size: 2.3rem; font-weight: 800; line-height: 1.05; transition: font-size .25s var(--ease); }
+body[data-route="home"] .top.scrolled h1 { font-size: 1.35rem; font-weight: 700; }
+body[data-route="home"] main { padding-top: 0; }
