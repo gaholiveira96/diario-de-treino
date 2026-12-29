@@ -631,6 +631,10 @@ export function settings(main, nav) {
       : ['accent', 'check', 'Sincronizado com a planilha', st.last ? `Última vez ${new Date(st.last).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''];
     const theme = cfg.theme || 'dark';
     main.innerHTML = `
+      <div class="group-title">Aparência</div>
+      <section class="card"><div class="seg switch" role="group" aria-label="Tema">${[['light', 'Claro', 'sun'], ['dark', 'Escuro', 'moon'], ['auto', 'Automático', '']].map(([v, l, i]) => `<button class="${theme === v ? 'on' : ''}" aria-pressed="${theme === v}" data-theme-v="${v}">${i ? ic(i, 'xs') + ' ' : ''}${l}</button>`).join('')}</div>
+        <p class="small muted">${{ light: 'Fundo claro, melhor sob o sol.', dark: 'Fundo escuro, gasta menos bateria.', auto: 'Acompanha o tema do seu celular.' }[theme]}</p></section>
+
       <div class="group-title">Planilha</div>
       ${sync.needsScriptUpdate() || sync.scriptOutdated() ? `<section class="card" style="border-color:color-mix(in srgb, var(--warn) 45%, transparent)">
         <div class="status-card"><span class="icontile warn">${ic('sheet')}</span><div class="grow"><b>Atualize o script da planilha</b>
@@ -667,13 +671,12 @@ export function settings(main, nav) {
         <div class="row"><button class="btn soft sm grow" data-act="pin">${hasPin() ? 'Trocar PIN' : 'Criar PIN'}</button>${hasPin() ? '<button class="btn soft sm grow" data-act="unpin">Desativar</button>' : ''}</div>
       </section>
 
-      <div class="group-title">Aparência e treino</div>
+      <div class="group-title">Treino</div>
       <section class="card">
         <div class="grid2">
           <label>Descanso padrão (s)<input id="cf-rest" inputmode="numeric" value="${esc(cfg.rest || 90)}" class="center"></label>
           <label>Meta semanal (treinos)<input id="cf-goal" inputmode="numeric" value="${esc(cfg.goal || 5)}" class="center"></label>
         </div>
-        <label>Tema<div class="seg" id="cf-theme">${[['auto', 'Automático'], ['dark', 'Escuro'], ['light', 'Claro']].map(([v, l]) => `<button class="${theme === v ? 'on' : ''}" data-theme-v="${v}">${l}</button>`).join('')}</div></label>
         <a class="li" href="#/exercicios" style="margin:0 -16px -16px;width:auto;border-top:1px solid var(--line)"><span class="icontile">${ic('dumbbell', 'sm')}</span><span class="li-main"><span class="li-title">Biblioteca de exercícios</span><span class="li-sub">Ver e criar exercícios próprios</span></span><span class="li-trail">${ic('chev', 'sm')}</span></a>
       </section>
 

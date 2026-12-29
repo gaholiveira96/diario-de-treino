@@ -14,7 +14,7 @@ import { renderSession, initRestBar } from './session.js';
 import * as stats from './stats.js';
 import { $, $$, lsGet, debounce } from './util.js';
 
-window.APP_VERSION = "3.3.0";
+window.APP_VERSION = "3.3.1";
 
 window.applyTheme = () => {
   const t = lsGet('cfg', {}).theme || 'dark';
@@ -23,6 +23,7 @@ window.applyTheme = () => {
   $('meta[name="theme-color"]').content = t === 'light' || (t === 'auto' && !matchMedia('(prefers-color-scheme: dark)').matches) ? '#f2f3f5' : '#0b0c0f';
 };
 window.applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', window.applyTheme); // no automático, a barra do celular acompanha
 
 const routes = [
   // [rota, tela, aba de baixo, barra da área: "área/aba"]

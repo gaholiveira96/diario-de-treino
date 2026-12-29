@@ -85,7 +85,7 @@ export function home(main, nav) {
 export function areasView(main) {
   const draw = () => {
     main.innerHTML = `<div class="list">${areas().map(a => `<a class="li c-${a.k}" href="${a.href}"><span class="icontile area">${ic(a.icon, 'sm')}</span><span class="li-main"><span class="li-title">${a.nome}</span><span class="li-sub">${esc(a.sub)}</span></span><span class="li-trail"><span class="li-val">${a.v}</span>${ic('chev', 'sm')}</span></a>`).join('')}</div>
-      <div class="list"><a class="li" href="#/ajustes"><span class="icontile">${ic('sliders', 'sm')}</span><span class="li-main"><span class="li-title">Ajustes</span><span class="li-sub">Planilha, PIN, tema e backup</span></span><span class="li-trail">${ic('chev', 'sm')}</span></a></div>`;
+      <div class="list"><a class="li" href="#/ajustes"><span class="icontile">${ic('sliders', 'sm')}</span><span class="li-main"><span class="li-title">Ajustes</span><span class="li-sub">Modo claro ou escuro, planilha, PIN e backup</span></span><span class="li-trail">${ic('chev', 'sm')}</span></a></div>`;
   };
   draw();
   return { title: 'Áreas', refresh: draw };

@@ -9,11 +9,11 @@
   --bg: #f2f3f5; --bg-glow: rgba(150, 200, 0, .10);
   --surface: #ffffff; --surface-2: #f1f2f5; --surface-3: #e5e7ec;
   --line: rgba(14, 16, 22, .08); --line-strong: rgba(14, 16, 22, .14);
-  --text: #0e1014; --muted: #5e6574; --faint: #9aa0ad;
+  --text: #0e1014; --muted: #565d6b; --faint: #666d7b;
   --accent: #c8f53a; --on-accent: #0b0c0f; --accent-ink: #4b7300; --accent-soft: rgba(132, 190, 0, .14);
   --run: #0a84c6; --run-soft: rgba(10, 132, 198, .12);
-  --warn: #c27400; --warn-soft: rgba(230, 150, 0, .14);
-  --danger: #dc3b3b; --danger-soft: rgba(220, 59, 59, .10);
+  --warn: #945600; --warn-soft: rgba(230, 150, 0, .14);
+  --danger: #be2c2c; --danger-soft: rgba(220, 59, 59, .10);
   --shadow: 0 1px 2px rgba(14, 16, 22, .05), 0 8px 24px rgba(14, 16, 22, .06);
   --shadow-lg: 0 20px 50px rgba(14, 16, 22, .18);
   --glass: rgba(255, 255, 255, .82);
@@ -717,3 +717,15 @@ label.btn { flex-direction: row; font-size: 1.05rem; color: var(--on-accent); cu
 .banner.calm { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent-ink) 30%, transparent); } .banner.calm .icontile { background: var(--accent); color: var(--on-accent); }
 .li-main.wrap { white-space: normal; font-weight: 600; font-size: .95rem; }
 .kpis.fill .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* ---------- claro x escuro ---------- */
+/* preenchimentos sem texto (barras, anéis, colunas): o limão some no branco, então no claro ele escurece */
+:root { --fill: #6a9800; --gold: #7d5b00; }
+:root[data-theme="dark"] { --fill: var(--accent); --gold: #e0a800; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --fill: var(--accent); --gold: #e0a800; } }
+.bar > i, .vbar-f, .mac:nth-of-type(1) .bar i { background: var(--fill); }
+.hbar-f { background: linear-gradient(90deg, color-mix(in srgb, var(--fill) 55%, transparent), var(--fill)); }
+.ring .val { stroke: var(--fill); }
+.badge.gold, .icontile.gold { color: var(--gold); }
+.seg.switch button { height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.hold-ring .val { stroke: var(--fill); }
