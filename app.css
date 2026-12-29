@@ -679,3 +679,22 @@ dialog.pinpad[open] { display: flex; flex-direction: column; align-items: center
 .pin-keys { display: grid; grid-template-columns: repeat(3, 80px); gap: 14px; }
 .pin-keys button { height: 72px; border: 0; border-radius: 24px; background: var(--surface-2); color: var(--text); font-family: var(--display); font-weight: 700; font-size: 1.9rem; display: grid; place-items: center; }
 .pin-keys button:active { background: var(--surface-3); } .pin-keys .txt { background: none; font-family: var(--font); font-size: .9rem; color: var(--muted); }
+
+/* ---------- finanças ---------- */
+:root { --k-fin: #0d7f5f; --k-compra: #8a5a24; }
+:root[data-theme="dark"] { --k-fin: #46d79a; --k-compra: #e0b483; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --k-fin: #46d79a; --k-compra: #e0b483; } }
+.c-fin { --k: var(--k-fin); }
+.tile.wide { grid-column: 1 / -1; min-height: 0; } .tile.wide .tile-v { font-size: 2.6rem; }
+.money-big { font-family: var(--display); font-weight: 800; font-size: clamp(2.8rem, 15vw, 3.8rem); line-height: 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.kpi .v.money { font-size: 1.45rem; overflow: hidden; text-overflow: ellipsis; }
+.danger-ink { color: var(--danger); }
+label.check { flex-direction: row; align-items: center; gap: 12px; font-size: .92rem; color: var(--text); font-weight: 500; min-height: 44px; cursor: pointer; }
+label.check input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); padding: 0; }
+.choice-list.compact { flex-direction: row; flex-wrap: wrap; }
+.li.cat .li-main { gap: 6px; } .li.cat .bar i { background: var(--k-fin); } .li.cat.over .bar i { background: var(--warn); } .li.cat.over .li-sub { color: var(--warn); }
+.li.cat .bar { height: 7px; display: block; }
+.imp .li { align-items: flex-start; } .imp .li.off { opacity: .5; } .imp select { margin-top: 6px; padding: 8px 10px; font-size: .88rem; border-radius: 11px; } .imp .li-title { white-space: normal; } .imp .li-sub { white-space: normal; }
+.chart.k-fin .line { stroke: var(--k-fin); } .chart.k-fin .dot { stroke: var(--k-fin); } .chart.k-fin .dot.last { fill: var(--k-fin); }
+.btn[disabled] { opacity: .45; pointer-events: none; }
+label.btn { flex-direction: row; font-size: 1.05rem; color: var(--on-accent); cursor: pointer; }

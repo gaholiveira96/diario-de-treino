@@ -14,6 +14,9 @@ Configuração da planilha: veja [SETUP.md](SETUP.md).
 | `js/app.js` | inicialização e rotas |
 | `js/home.js` | painel do início, tela Áreas e botão + |
 | `js/life.js` | metas, tarefas, hábitos, vencimentos e compras |
+| `js/money.js` | finanças, só as contas: saldo, fatura, parcelas, fixas, projeção |
+| `js/extrato.js` | leitura de extratos OFX e CSV |
+| `js/finance.js` | telas de Finanças |
 | `js/agenda.js` | Google Agenda, eventos do app e tudo que tem data |
 | `js/lock.js` | bloqueio por PIN |
 | `js/views.js` | área Treino (histórico, rotinas, progresso, exercícios, corridas) e ajustes |
@@ -26,6 +29,7 @@ Configuração da planilha: veja [SETUP.md](SETUP.md).
 | `apps-script/Code.gs` | backend na planilha: cria as abas sozinho e liga o Google Agenda |
 | `apps-script/Strava.gs` | opcional, importa corridas do Strava (em stand-by) |
 | `tools/test-strava.mjs` | testa o Code.gs (importação do Strava) com Google e Strava simulados |
+| `tools/test-extrato.mjs` | testa valores, faturas e leitura de extratos |
 | `tools/test-script.mjs` | testa o Code.gs com planilha e agenda simuladas |
 | `tools/serve.mjs` | servidor local com planilha simulada (`node tools/serve.mjs`, chave `teste`, URL `http://localhost:5190/mock/exec`) |
 

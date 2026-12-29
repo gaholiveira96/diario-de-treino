@@ -10,6 +10,7 @@ import {
 } from './util.js';
 import { toast, modal, confirmBox, choose, pickExercise, editExercise, lineChart, hbars, vbars, ring } from './ui.js';
 import { progressSwitch, homeBodyCard, medidaSheet } from "./body.js";
+import { category } from './money.js';
 import { hasPin, setPin, removePin } from './lock.js';
 
 const goal = () => Number(lsGet('cfg', {}).goal || 5);
@@ -681,6 +682,7 @@ export function settings(main, nav) {
         <button class="li" data-act="csv"><span class="icontile">${ic('download', 'sm')}</span><span class="li-main"><span class="li-title">Exportar séries</span><span class="li-sub">Planilha CSV com todas as séries</span></span></button>
         <button class="li" data-act="csvrun"><span class="icontile">${ic('download', 'sm')}</span><span class="li-main"><span class="li-title">Exportar corridas</span><span class="li-sub">Planilha CSV</span></span></button>
         <button class="li" data-act="csvbody"><span class="icontile">${ic('download', 'sm')}</span><span class="li-main"><span class="li-title">Exportar medidas</span><span class="li-sub">Peso, gordura e cintura em CSV</span></span></button>
+        <button class="li" data-act="csvfin"><span class="icontile">${ic('download', 'sm')}</span><span class="li-main"><span class="li-title">Exportar finanças</span><span class="li-sub">Todos os lançamentos em CSV</span></span></button>
         <button class="li" data-act="json"><span class="icontile">${ic('copy', 'sm')}</span><span class="li-main"><span class="li-title">Baixar backup completo</span><span class="li-sub">Arquivo JSON</span></span></button>
         <label class="li file-li" style="cursor:pointer"><span class="icontile">${ic('upload', 'sm')}</span><span class="li-main"><span class="li-title" style="color:var(--text);font-size:.95rem">Restaurar backup</span><span class="li-sub" style="font-weight:400">Mescla um arquivo JSON aos dados atuais</span></span><input type="file" id="cf-import" accept="application/json,.json"></label>
       </div>
@@ -732,6 +734,10 @@ export function settings(main, nav) {
       const rows = db.all('Series').filter(s => tmap.has(s.treino_id)).map(s => ({ ...s, treino: tmap.get(s.treino_id).rotina_nome, e1rm: e1rm(s.peso, s.reps) ? Math.round(e1rm(s.peso, s.reps) * 10) / 10 : '' }))
         .sort((a, b) => a.data.localeCompare(b.data) || a.treino_id.localeCompare(b.treino_id) || (a.ordem_exercicio - b.ordem_exercicio) || (a.ordem_serie - b.ordem_serie));
       download(`series-${todayStr()}.csv`, csv(rows, ['data', 'treino', 'exercicio_nome', 'grupo', 'ordem_serie', 'tipo', 'peso', 'reps', 'tempo_seg', 'rpe', 'e1rm', 'observacao']), 'text/csv');
+    }
+    if (act === 'csvfin') {
+      const nome = (t, id) => db.getRaw(t, id)?.nome || '';
+      download(`financas-${todayStr()}.csv`, csv(db.all('Lancamentos').sort((a, b) => a.data.localeCompare(b.data)).map(l => ({ ...l, conta: nome('Contas', l.conta_id), destino: nome('Contas', l.destino_id), categoria: category(l.categoria)?.nome || '' })), ['data', 'descricao', 'tipo', 'valor', 'categoria', 'conta', 'destino', 'pago_em', 'fatura', 'parcela', 'parcelas']), 'text/csv');
     }
     if (act === 'csvbody') download(`medidas-${todayStr()}.csv`, csv(db.all('Medidas').sort((a, b) => a.data.localeCompare(b.data)), ['data', 'peso', 'gordura', 'cintura', 'observacao']), 'text/csv');
     if (act === 'csvrun') download(`corridas-${todayStr()}.csv`, csv(db.all('Corridas'), ['data', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'observacao']), 'text/csv');

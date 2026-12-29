@@ -1,7 +1,7 @@
 {
   "name": "Eixo",
   "short_name": "Eixo",
-  "description": "Treino, agenda, metas, tarefas e hábitos em um lugar só.",
+  "description": "Treino, finanças, agenda, metas, tarefas e hábitos em um lugar só.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",
@@ -15,6 +15,7 @@
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
+    { "name": "Finanças", "url": "./#/financas" },
     { "name": "Tarefas", "url": "./#/tarefas" },
     { "name": "Compras", "url": "./#/compras" },
     { "name": "Treinar", "url": "./#/treinos" }

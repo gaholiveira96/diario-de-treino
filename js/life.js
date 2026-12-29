@@ -1,6 +1,7 @@
 // Metas do ano, tarefas, hábitos, vencimentos e lista de compras.
 import * as db from './db.js';
 import { esc, $, $$, uid, num, todayStr, addDays, daysBetween, parseDate, weekStart, fmtDate, fmtLong, fmtNum, relDay, ic, MONTHS } from './util.js';
+import { reserve, brl, accounts } from './money.js';
 import { toast, modal, confirmBox, choose, haptic, vbars } from './ui.js';
 
 /* ---------- comuns ---------- */
@@ -46,6 +47,7 @@ export const GOAL_TYPES = {
   treinos: { label: 'Treinos', sub: 'Conta sozinha cada dia treinado', icon: 'dumbbell', un: 'treinos', nome: 'Treinar 200 vezes', alvo: 200 },
   km: { label: 'Corrida', sub: 'Soma os quilômetros corridos', icon: 'run', un: 'km', nome: 'Correr 500 km', alvo: 500 },
   peso: { label: 'Peso', sub: 'Acompanha os registros do Corpo', icon: 'scale', un: 'kg', nome: 'Chegar ao meu peso ideal' },
+  reserva: { label: 'Guardar dinheiro', sub: 'Acompanha suas contas de reserva', icon: 'wallet', un: 'R$', nome: 'Guardar R$ 10.000', alvo: 10000 },
   habito: { label: 'Hábito', sub: 'Conta os dias em que você marcou feito', icon: 'check', un: 'dias', nome: '', alvo: 200 },
   manual: { label: 'Outra meta', sub: 'Livros, dinheiro guardado, cursos: você registra', icon: 'flag', un: '', nome: '' },
 };
@@ -66,12 +68,14 @@ function goalPoints(m) {
   if (m.tipo === 'treinos') return [...new Set(db.all('Treinos').map(t => t.data))].filter(inR).map(data => ({ data, valor: 1 }));
   if (m.tipo === 'km') return db.all('Corridas').filter(c => inR(c.data)).map(c => ({ data: c.data, valor: c.distancia_km || 0 }));
   if (m.tipo === 'habito') return db.all('HabitosFeitos').filter(h => h.habito_id === m.ref && inR(h.data)).map(h => ({ data: h.data, valor: 1 }));
+  if (m.tipo === 'reserva') return [];
   if (m.tipo === 'peso') return db.all('Medidas').filter(x => x.peso && x.data <= m.fim).map(x => ({ data: x.data, valor: x.peso })).sort((a, b) => a.data.localeCompare(b.data));
   return db.all('MetaRegistros').filter(r => r.meta_id === m.id).map(r => ({ id: r.id, data: r.data, valor: r.valor || 0, obs: r.observacao }));
 }
 export function goalState(m) {
   const pts = goalPoints(m), today = todayStr(), ini = m.inicial || 0;
-  const atual = m.tipo === 'peso' ? (pts.length ? pts[pts.length - 1].valor : ini) : ini + pts.reduce((a, p) => a + p.valor, 0);
+  const val = (v, d = 1) => (m.unidade === 'R$' ? brl(v, { cents: false }) : fmtNum(v, d) + (m.unidade ? ' ' + m.unidade : ''));
+  const atual = m.tipo === 'reserva' ? reserve() : m.tipo === 'peso' ? (pts.length ? pts[pts.length - 1].valor : ini) : ini + pts.reduce((a, p) => a + p.valor, 0);
   const total = daysBetween(m.inicio, m.fim) + 1, passou = Math.max(0, Math.min(total, daysBetween(m.inicio, today) + 1));
   const span = m.alvo - ini, frac = span ? (atual - ini) / span : 0, esperado = passou / total;
   const pct = Math.max(0, Math.min(100, frac * 100)), feita = span !== 0 && frac >= 1;
@@ -80,8 +84,8 @@ export function goalState(m) {
   // folga de um dia de cada semana: ninguém fica "atrasado" por causa da segunda-feira
   const ok = feita || frac >= esperado - 3 / total;
   const texto = feita ? 'Meta batida' : naoComecou ? `começa ${when(m.inicio)}` : acabou ? 'ano encerrado'
-    : ok ? 'no ritmo' : `faltam ${fmtNum(falta / semanas, m.tipo === 'treinos' || m.tipo === 'habito' ? 1 : 2)}${un} por semana`;
-  return { pts, atual, pct, esperado: esperado * 100, ok, feita, naoComecou, acabou, texto, falta, un };
+    : ok ? 'no ritmo' : `faltam ${val(falta / semanas, m.tipo === 'treinos' || m.tipo === 'habito' ? 1 : 2)} por semana`;
+  return { pts, atual, pct, esperado: esperado * 100, ok, feita, naoComecou, acabou, texto, falta, un, val };
 }
 const goalIcon = m => GOAL_TYPES[m.tipo]?.icon || 'flag';
 export function goalCard(m) {
@@ -89,18 +93,18 @@ export function goalCard(m) {
   return `<a class="card tight link goal ${s.feita ? 'done' : s.ok || s.naoComecou ? '' : 'late'}" href="#/meta/${m.id}">
     <span class="row between"><span class="row grow" style="gap:10px"><span class="icontile">${ic(goalIcon(m), 'sm')}</span><b class="li-title">${esc(m.nome)}</b></span><b class="display" style="font-size:1.5rem">${Math.floor(s.pct)}%</b></span>
     <span class="bar pace"><i style="width:${s.pct}%"></i>${!s.naoComecou && !s.feita && !s.acabou ? `<u style="left:${s.esperado}%"></u>` : ''}</span>
-    <span class="row between small muted"><span>${fmtNum(s.atual, 1)} de ${fmtNum(m.alvo, 1)}${esc(s.un)}</span><span class="pace-t">${s.feita ? ic('trophy', 'xs') : ''} ${s.texto}</span></span></a>`;
+    <span class="row between small muted"><span>${m.unidade === 'R$' ? s.val(s.atual) : fmtNum(s.atual, 1)} de ${esc(s.val(m.alvo))}</span><span class="pace-t">${s.feita ? ic('trophy', 'xs') : ''} ${s.texto}</span></span></a>`;
 }
 
 async function goalSheet(m, year) {
   if (!m) {
-    const t = await choose('Nova meta', Object.entries(GOAL_TYPES).filter(([k]) => k !== 'habito' || db.all('Habitos').length).map(([k, g]) => ({ icon: g.icon, label: g.label, sub: g.sub, value: k })));
+    const t = await choose('Nova meta', Object.entries(GOAL_TYPES).filter(([k]) => (k !== 'habito' || db.all('Habitos').length) && (k !== 'reserva' || accounts().some(c => c.tipo === 'reserva'))).map(([k, g]) => ({ icon: g.icon, label: g.label, sub: g.sub, value: k })));
     if (!t) return;
     const g = GOAL_TYPES[t], w = t === 'peso' ? db.all('Medidas').filter(x => x.peso).sort((a, b) => b.data.localeCompare(a.data))[0]?.peso : null;
-    m = { novo: true, tipo: t, nome: g.nome, alvo: g.alvo ?? null, inicial: w ?? null, unidade: g.un, inicio: `${year}-01-01`, fim: `${year}-12-31`, ref: db.all('Habitos')[0]?.id || '' };
+    m = { novo: true, tipo: t, nome: g.nome, alvo: g.alvo ?? null, inicial: t === 'reserva' ? reserve() : w ?? null, unidade: g.un, inicio: `${year}-01-01`, fim: `${year}-12-31`, ref: db.all('Habitos')[0]?.id || '' };
   }
   const dec = v => (v === null || v === undefined || v === '' ? '' : String(v).replace('.', ','));
-  const temInicial = m.tipo === 'peso' || m.tipo === 'manual', ids = ['nome', 'alvo', 'inicio', 'fim', ...(temInicial ? ['inicial'] : []), ...(m.tipo === 'manual' ? ['unidade'] : []), ...(m.tipo === 'habito' ? ['ref'] : [])];
+  const temInicial = m.tipo === 'peso' || m.tipo === 'manual' || m.tipo === 'reserva', ids = ['nome', 'alvo', 'inicio', 'fim', ...(temInicial ? ['inicial'] : []), ...(m.tipo === 'manual' ? ['unidade'] : []), ...(m.tipo === 'habito' ? ['ref'] : [])];
   const v = await form(m.novo ? 'Nova meta' : 'Editar meta', `
     ${m.tipo === 'habito' ? field('Hábito', select('f-ref', db.all('Habitos').map(h => [h.id, esc(h.nome)]), m.ref)) : ''}
     ${field('Nome', `<input id="f-nome" value="${esc(m.nome)}" placeholder="${m.tipo === 'manual' ? 'Ex.: Ler 12 livros' : 'Ex.: Meditar 200 dias'}">`)}
@@ -160,14 +164,14 @@ export function goalDetail(main, nav, id) {
       <section class="hero goal ${s.feita ? 'done' : s.ok || s.naoComecou ? '' : 'late'}">
         <div class="row between"><span class="eyebrow">${esc(fmtDate(m.inicio, false))} a ${esc(fmtDate(m.fim, false))}/${m.fim.slice(0, 4)}</span><button class="btn soft sm" data-act="edit">${ic('edit', 'xs')} Editar</button></div>
         <div class="hero-title">${esc(m.nome)}</div>
-        <div class="row" style="align-items:baseline;gap:8px"><span class="display" style="font-size:3.6rem;font-weight:800">${fmtNum(s.atual, 1)}</span><span class="muted">de ${fmtNum(m.alvo, 1)}${esc(s.un)}</span></div>
+        <div class="row" style="align-items:baseline;gap:8px"><span class="display" style="font-size:3.6rem;font-weight:800">${m.unidade === 'R$' ? s.val(s.atual) : fmtNum(s.atual, 1)}</span><span class="muted">de ${esc(s.val(m.alvo))}</span></div>
         <span class="bar pace"><i style="width:${s.pct}%"></i>${!s.naoComecou && !s.feita && !s.acabou ? `<u style="left:${s.esperado}%"></u>` : ''}</span>
         <span class="pace-t small">${Math.floor(s.pct)}% · ${s.texto}${s.feita || s.naoComecou || s.acabou || s.ok ? '' : ' para chegar no prazo'}</span>
         ${m.tipo === 'manual' ? `<button class="btn primary big block" data-act="log">${ic('plus', 'sm')} Registrar</button>` : ''}
       </section>
       ${m.tipo !== 'peso' && s.pts.length ? `<section class="card"><div class="card-head"><h3>Mês a mês</h3><span class="tiny muted">${esc(m.unidade || '')}</span></div>${vbars(porMes.slice(0, mesAtual).map(x => ({ ...x, text: fmtNum(x.value, 0) })))}</section>` : ''}
-      ${m.tipo === 'manual' && s.pts.length ? `<div class="sec"><h2>Registros</h2></div><div class="list">${s.pts.sort((a, b) => b.data.localeCompare(a.data)).map(p => `<button class="li" data-log="${p.id}"><span class="li-main"><span class="li-title">+${fmtNum(p.valor, 2)}${esc(s.un)}</span><span class="li-sub">${esc(relDay(p.data))}${p.obs ? ' · ' + esc(p.obs) : ''}</span></span><span class="li-trail">${ic('chev', 'sm')}</span></button>`).join('')}</div>` : ''}
-      ${m.tipo !== 'manual' ? `<p class="small muted center">Esta meta anda sozinha com o que você registra em ${{ treinos: 'Treino', km: 'Corridas', peso: 'Corpo', habito: 'Hábitos' }[m.tipo]}.</p>` : ''}`;
+      ${m.tipo === 'manual' && s.pts.length ? `<div class="sec"><h2>Registros</h2></div><div class="list">${s.pts.sort((a, b) => b.data.localeCompare(a.data)).map(p => `<button class="li" data-log="${p.id}"><span class="li-main"><span class="li-title">+${esc(s.val(p.valor, 2))}</span><span class="li-sub">${esc(relDay(p.data))}${p.obs ? ' · ' + esc(p.obs) : ''}</span></span><span class="li-trail">${ic('chev', 'sm')}</span></button>`).join('')}</div>` : ''}
+      ${m.tipo !== 'manual' ? `<p class="small muted center">Esta meta anda sozinha com o que você registra em ${{ treinos: 'Treino', km: 'Corridas', peso: 'Corpo', habito: 'Hábitos', reserva: 'Finanças, nas contas de reserva' }[m.tipo]}.</p>` : ''}`;
   };
   main.onclick = async e => {
     const m = db.get('Metas', id), l = e.target.closest('[data-log]')?.dataset.log, act = e.target.closest('[data-act]')?.dataset.act;

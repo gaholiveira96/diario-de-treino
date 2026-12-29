@@ -6,12 +6,13 @@ import * as B from './body.js';
 import * as H from './home.js';
 import * as L from './life.js';
 import { agenda } from './agenda.js';
+import { finance } from './finance.js';
 import { lock, watch } from './lock.js';
 import { renderSession, initRestBar } from './session.js';
 import * as stats from './stats.js';
 import { $, $$, lsGet, debounce } from './util.js';
 
-window.APP_VERSION = "3.0.0";
+window.APP_VERSION = "3.1.0";
 
 window.applyTheme = () => {
   const t = lsGet('cfg', {}).theme || 'dark';
@@ -22,7 +23,8 @@ window.applyTheme = () => {
 window.applyTheme();
 
 const routes = [
-  // [rota, tela, aba de baixo, aba da área Treino]
+  // [rota, tela, aba de baixo, barra da área: "área/aba"]
+  [/^#\/financas\/?(.*)$/, () => finance, 'areas', a => `fin/${a.split('/')[0] || 'resumo'}`],
   [/^#?\/?$/, () => H.home, 'home'],
   [/^#\/areas$/, () => H.areasView, 'areas'],
   [/^#\/agenda$/, () => agenda, 'agenda'],
@@ -32,20 +34,31 @@ const routes = [
   [/^#\/habitos$/, () => L.habits, 'areas'],
   [/^#\/vencimentos$/, () => L.dueDates, 'areas'],
   [/^#\/compras$/, () => L.shopping, 'areas'],
-  [/^#\/treinos$/, () => V.train, 'areas', 'treinos'],
-  [/^#\/historico(?:\?(.*))?$/, () => V.history, 'areas', 'historico'],
+  [/^#\/treinos$/, () => V.train, 'areas', 'treino/treinos'],
+  [/^#\/historico(?:\?(.*))?$/, () => V.history, 'areas', 'treino/historico'],
   [/^#\/rotinas$/, () => V.routines, 'areas'],
   [/^#\/rotina\/(.+)$/, () => V.routineEdit, 'areas'],
-  [/^#\/progresso$/, () => V.progress, 'areas', 'progresso'],
-  [/^#\/corpo$/, () => B.body, 'areas', 'progresso'],
+  [/^#\/progresso$/, () => V.progress, 'areas', 'treino/progresso'],
+  [/^#\/corpo$/, () => B.body, 'areas', 'treino/progresso'],
   [/^#\/exercicios$/, () => V.library, 'areas'],
   [/^#\/exercicio\/(.+)$/, () => V.exerciseDetail, 'areas'],
-  [/^#\/corridas$/, () => V.runs, 'areas', 'corridas'],
+  [/^#\/corridas$/, () => V.runs, 'areas', 'treino/corridas'],
   [/^#\/corrida\/(.+)$/, () => V.runEdit, 'areas'],
   [/^#\/treino\/(.+)$/, () => renderSession, 'treino'],
   [/^#\/ajustes$/, () => V.settings, ''],
   [/^#\/conectar\?(.*)$/, () => V.connect, ''],
 ];
+const SUBS = {
+  treino: [['treinos', '#/treinos', 'Treinar'], ['historico', '#/historico', 'Histórico'], ['progresso', '#/progresso', 'Progresso'], ['corridas', '#/corridas', 'Corridas']],
+  fin: [['resumo', '#/financas', 'Resumo'], ['lancamentos', '#/financas/lancamentos', 'Lançamentos'], ['fixas', '#/financas/fixas', 'Fixas'], ['importar', '#/financas/importar', 'Importar']],
+};
+/** Barra de abas dentro de uma área. Telas de detalhe (uma conta, um cartão) ficam sem ela e com o voltar normal. */
+function drawSub(sub) {
+  const [area, aba] = (sub || '').split('/'), itens = SUBS[area]?.some(i => i[0] === aba) ? SUBS[area] : null, el = $('#sub');
+  el.hidden = !itens; if (!itens) return;
+  el.innerHTML = itens.map(([k, href, nome]) => `<a href="${href}" class="${k === aba ? 'on' : ''}" ${k === aba ? 'aria-current="page"' : ''}>${nome}</a>`).join('');
+  const on = el.querySelector('.on'); el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+}
 const TOP = new Set(['#/', '#/agenda', '#/metas', '#/areas', '']);
 
 let current = {};
@@ -72,8 +85,7 @@ function route() {
   $('#title').textContent = current.title || '';
   const t = current.docTitle || current.title;
   document.title = t && t !== 'Eixo' ? `${t} · Eixo` : 'Eixo';
-  $('#sub').hidden = !sub;
-  $$('#sub a').forEach(a => { const on = a.dataset.sub === sub; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  drawSub(typeof sub === 'function' ? sub(arg) : sub);
   $("#back").hidden = TOP.has(hash);
   document.body.classList.toggle("focus", tab === "treino");
   document.body.dataset.route = TOP.has(hash) && tab === "home" ? "home" : "";

@@ -4,6 +4,9 @@ import * as sync from './sync.js';
 import * as stats from './stats.js';
 import { esc, $, $$, uid, todayStr, addDays, parseDate, weekStart, fmtLong, ic, MONTHS } from './util.js';
 import { toast, modal, confirmBox } from './ui.js';
+import { payables, receivables, brl } from './money.js';
+import { payBill, txSheet } from './finance.js';
+import { findTx } from './money.js';
 import { openTasks, dues, taskSheet, toggleTask, dueSheet } from './life.js';
 
 const google = () => db.getMeta('agenda', null);
@@ -28,20 +31,23 @@ export function dayItems(date) {
     .map(e => ({ tipo: 'evento', hora: e.data === date ? e.hora || '' : '', fim: e.hora_fim || '', titulo: e.titulo, sub: [e.hora ? (e.data === date ? `${e.hora}${e.hora_fim ? ' às ' + e.hora_fim : ''}` : 'continua de ontem') : 'dia todo', e.local].filter(Boolean).join(' · '), ref: e }));
   const tk = openTasks().filter(t => t.data === date).map(t => ({ tipo: 'tarefa', hora: t.hora || '', titulo: t.titulo, sub: [t.hora, 'tarefa'].filter(Boolean).join(' · '), ref: t }));
   const vc = dues().filter(v => v.data === date).map(v => ({ tipo: 'venc', hora: '', titulo: `Vence: ${v.nome}`, sub: v.observacao || 'vencimento', ref: v }));
+  const pg = [...payables(date).map(b => [b, 'vence']), ...receivables(date).map(b => [b, 'a receber'])].filter(([b]) => b.data === date)
+    .map(([b, t]) => ({ tipo: 'conta', hora: '', titulo: b.nome, sub: `${brl(b.valor)} · ${t}`, ref: { id: b.fatura ? `f:${b.fatura.card.id}:${b.fatura.key}` : b.tx.id } }));
   const tr = stats.treinos().filter(t => t.data === date).map(t => ({ tipo: 'treino', hora: (t.inicio || '').slice(11, 16), titulo: t.rotina_nome || 'Treino livre', sub: t.fim ? 'treino feito' : 'treino em andamento', ref: t }));
-  return [...vc, ...ev, ...tk, ...tr].sort((a, b) => a.hora.localeCompare(b.hora));
+  return [...vc, ...pg, ...ev, ...tk, ...tr].sort((a, b) => a.hora.localeCompare(b.hora));
 }
-const LOOK = { evento: ['calendar', 'c-agenda'], tarefa: ['check', 'c-tarefa'], venc: ['bell', 'c-venc'], treino: ['dumbbell', 'c-treino'] };
+const LOOK = { evento: ['calendar', 'c-agenda'], tarefa: ['check', 'c-tarefa'], venc: ['bell', 'c-venc'], conta: ['wallet', 'c-fin'], treino: ['dumbbell', 'c-treino'] };
 export function itemLi(it) {
   const [icon, cls] = LOOK[it.tipo], key = it.tipo === 'evento' ? it.ref.app || 'g:' + it.ref.gcal_id : it.ref.id;
   return `<div class="li"><span class="icontile area ${cls}">${ic(icon, 'sm')}</span><button class="li-main plain" data-item="${it.tipo}|${esc(key)}"><span class="li-title">${esc(it.titulo)}</span><span class="li-sub">${esc(it.sub)}${it.ref.pendente ? ' · aguardando envio' : ''}</span></button>
-    ${it.tipo === 'tarefa' ? `<button class="tick" data-tick="${it.ref.id}" aria-label="Concluir ${esc(it.titulo)}">${ic('check')}</button>` : ''}</div>`;
+    ${it.tipo === 'tarefa' ? `<button class="tick" data-tick="${it.ref.id}" aria-label="Concluir ${esc(it.titulo)}">${ic('check')}</button>` : it.tipo === 'conta' ? `<button class="btn soft sm" data-pay="${esc(it.ref.id)}">${it.sub.endsWith('receber') ? 'Recebi' : 'Pagar'}</button>` : ''}</div>`;
 }
 /** Abre o item tocado. Devolve true se tratou. */
 export async function openItem(key, nav) {
   const i = key.indexOf('|'), tipo = key.slice(0, i), id = key.slice(i + 1);
   if (tipo === 'tarefa') await taskSheet(db.get('Tarefas', id));
   else if (tipo === 'venc') await dueSheet(db.get('Vencimentos', id));
+  else if (tipo === 'conta') { if (id.startsWith('f:')) nav(`#/financas/conta/${id.split(':')[1]}/${id.split(':')[2]}`); else await txSheet(findTx(id)); }
   else if (tipo === 'treino') nav(`#/treino/${id}`);
   else if (id.startsWith('g:')) {
     const e = events().find(x => 'g:' + x.gcal_id === id); if (!e) return;
@@ -96,7 +102,7 @@ export function agenda(main, nav) {
   };
   main.onclick = async e => {
     const g = k => e.target.closest(`[data-${k}]`)?.dataset[k];
-    if (g('wk')) sel = addDays(sel, Number(g('wk'))); else if (g('day')) sel = g('day'); else if (g('tick')) toggleTask(g('tick')); else if (g('item')) await openItem(g('item'), nav); else if (g('act') === 'new') await eventSheet({ data: sel }); else return;
+    if (g('wk')) sel = addDays(sel, Number(g('wk'))); else if (g('day')) sel = g('day'); else if (g('tick')) toggleTask(g('tick')); else if (g('pay')) await payBill(g('pay')); else if (g('item')) await openItem(g('item'), nav); else if (g('act') === 'new') await eventSheet({ data: sel }); else return;
     if (main.isConnected && location.hash === '#/agenda') draw();
   };
   sync.wantAgenda();
