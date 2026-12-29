@@ -2,7 +2,8 @@
 import * as db from './db.js';
 import * as stats from './stats.js';
 import { esc, $, $$, uid, num, nowLocal, todayStr, fmtDate, fmtKg, fmtNum, fmtTon, fmtDuration, e1rm, isWork, SET_TYPES, SET_TYPE_ORDER, lsGet, lsSet, relDay } from './util.js';
-import { ic } from './util.js';
+import { ic, fmtSet, parseTempo } from './util.js';
+import { holdTimer, beep, unlockAudio } from './hold.js';
 import { toast, modal, confirmBox, promptBox, choose, pickExercise, haptic } from './ui.js';
 
 const draftKey = id => 'draft:' + id;
@@ -19,7 +20,7 @@ export function startWorkout(rotina) {
     const ex = stats.exercise(it.exId);
     return {
       key: uid(), exId: it.exId, nome: ex?.nome || it.nome || 'Exercício', grupo: ex?.grupo || '',
-      rest: it.descanso || null, target: it.reps || '',
+      rest: it.descanso || null, target: it.reps || '', tempo: it.tempo || null,
       sets: Array.from({ length: Math.max(1, it.series || 3) }, () => emptySet()),
     };
   });
@@ -31,7 +32,7 @@ export function newPastWorkout(date) {
   return db.put('Treinos', { id: uid(), data: date || todayStr(), inicio: '', fim: '', rotina_id: '', rotina_nome: '', observacao: '' });
 }
 
-const emptySet = (tipo = 'valida') => ({ key: uid(), serieId: null, tipo, peso: null, reps: null, rpe: null, obs: '' });
+const emptySet = (tipo = 'valida') => ({ key: uid(), serieId: null, tipo, peso: null, reps: null, tempo_seg: null, rpe: null, obs: '' });
 
 /* ---------------- layout (rascunho + séries gravadas) ---------------- */
 
@@ -80,12 +81,12 @@ function renumber(t, draft) {
 function setValues(s) {
   if (!s.serieId) return s;
   const r = db.get('Series', s.serieId) || {};
-  return { ...s, tipo: r.tipo || 'valida', peso: r.peso, reps: r.reps, rpe: r.rpe, obs: r.observacao || '' };
+  return { ...s, tipo: r.tipo || 'valida', peso: r.peso, reps: r.reps, tempo_seg: r.tempo_seg, rpe: r.rpe, obs: r.observacao || '' };
 }
 
 /* ---------------- cronômetro de descanso ---------------- */
 
-let restTick, audioCtx;
+let restTick;
 export function initRestBar() {
   const bar = $('#rest');
   bar.addEventListener('click', e => {
@@ -97,21 +98,8 @@ export function initRestBar() {
   });
   renderRest();
 }
-function beep() {
-  try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    [0, 0.25, 0.5].forEach(t0 => {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
-      const t = audioCtx.currentTime + t0;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-      o.start(t); o.stop(t + 0.2);
-    });
-  } catch { /* sem áudio */ }
-}
 export function startRest(sec) {
-  // cria o contexto de áudio dentro do toque do usuário (exigência dos navegadores)
-  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.(); } catch { /* */ }
+  unlockAudio();
   lsSet('rest', { end: Date.now() + sec * 1000, total: sec });
   renderRest();
 }
@@ -172,6 +160,12 @@ export function renderSession(main, nav, id) {
   const defaultRest = () => Number(lsGet('cfg', {}).rest || 90);
   let clock;
 
+  /** O bloco é por tempo? Séries já gravadas mandam; sem nenhuma, vale o cadastro do exercício. */
+  const timedOf = b => {
+    const done = b.sets.filter(s => s.serieId).map(setValues);
+    return done.length ? done.some(s => s.tempo_seg) : stats.isTimed(b.exId);
+  };
+
   const suggestions = (b, si) => {
     const lt = lastOf(b.exId);
     const prevSet = si > 0 ? setValues(b.sets[si - 1]) : null;
@@ -181,12 +175,13 @@ export function renderSession(main, nav, id) {
     const idx = b.sets.slice(0, si).filter(x => same(setValues(x))).length;
     const pool = (lt?.sets || []).filter(same);
     const ref = pool[idx] || pool[pool.length - 1];
-    if (warm) return { peso: ref?.peso ?? null, reps: ref?.reps ?? null, ref };
+    const tempo = (warm ? null : b.tempo || prevSet?.tempo_seg) || ref?.tempo_seg || null;
+    if (warm) return { peso: ref?.peso ?? null, reps: ref?.reps ?? null, tempo, ref };
     const targetReps = num(String(b.target || '').split(/[-–a]/)[0]);
     return {
       peso: prevSet?.peso ?? (si > 0 ? suggestions(b, si - 1).peso : null) ?? ref?.peso ?? null,
       reps: ref?.reps ?? targetReps ?? prevSet?.reps ?? null,
-      ref,
+      tempo, ref,
     };
   };
 
@@ -197,12 +192,15 @@ export function renderSession(main, nav, id) {
     const typ = SET_TYPES[s.tipo] || SET_TYPES.valida;
     const workIdx = b.sets.slice(0, si + 1).filter(x => isWork(setValues(x).tipo)).length;
     const ref = lastOf(b.exId) ? sug.ref : null;
-    return `<div class="set ${done ? 'done' : ''} t-${s.tipo}" data-b="${b.key}" data-s="${s.key}">
+    const timed = timedOf(b);
+    return `<div class="set ${timed ? 'timed' : ''} ${done ? 'done' : ''} t-${s.tipo}" data-b="${b.key}" data-s="${s.key}">
       <button class="tb" data-act="setmenu" aria-label="Série ${si + 1}: ${esc(typ.label)}. Opções">${s.tipo === 'valida' ? workIdx : typ.short}</button>
-      <span class="prev">${ref ? `${fmtNum(ref.peso ?? 0, 2)}×${ref.reps ?? '–'}` : '—'}</span>
+      <span class="prev">${ref && !!ref.tempo_seg === timed ? fmtSet(ref) : '—'}</span>
+      ${timed ? `<input class="in" data-f="tempo_seg" inputmode="numeric" value="${s.tempo_seg ? fmtDuration(s.tempo_seg) : ''}" placeholder="${sug.tempo ? fmtDuration(sug.tempo) : 'seg'}" aria-label="Tempo (segundos ou min:seg)">` : `
       <input class="in" data-f="peso" inputmode="decimal" value="${dec(s.peso)}" placeholder="${sug.peso != null ? dec(sug.peso) : 'kg'}" aria-label="Peso (kg)">
-      <input class="in" data-f="reps" inputmode="numeric" value="${s.reps ?? ''}" placeholder="${sug.reps ?? '–'}" aria-label="Repetições">
+      <input class="in" data-f="reps" inputmode="numeric" value="${s.reps ?? ''}" placeholder="${sug.reps ?? '–'}" aria-label="Repetições">`}
       <input class="in rpe" data-f="rpe" inputmode="decimal" value="${dec(s.rpe)}" placeholder="–" aria-label="RPE">
+      ${!timed ? '' : live && !done ? `<button class="go" data-act="hold" aria-label="Abrir temporizador">${ic('play', 'sm')}</button>` : '<span></span>'}
       <button class="ck" data-act="check" aria-label="${done ? 'Desmarcar série' : 'Concluir série'}">${ic('check')}</button>
       ${s.obs ? `<div class="set-obs">${ic('note')} ${esc(s.obs)}</div>` : ''}
     </div>`;
@@ -211,6 +209,7 @@ export function renderSession(main, nav, id) {
   const blockHtml = (b, bi) => {
     const lt = lastOf(b.exId);
     const best = stats.bestOf(stats.historyOf(b.exId).flatMap(h => h.sets));
+    const timed = timedOf(b);
     const doneN = b.sets.filter(s => s.serieId).length;
     const complete = b.sets.length && doneN === b.sets.length;
     return `<section class="ex ${complete ? 'complete' : ''}" data-b="${b.key}">
@@ -219,15 +218,15 @@ export function renderSession(main, nav, id) {
         <div class="grow"><a href="#/exercicio/${encodeURIComponent(b.exId)}" class="ex-title">${esc(b.nome)}</a>
           <div class="ex-meta">
             ${b.grupo ? `<span>${esc(b.grupo)}</span>` : ''}
-            ${b.target ? `<span>${ic('target')} ${esc(b.target)} reps</span>` : ''}
+            ${timed ? (b.tempo ? `<span>${ic('target')} ${fmtDuration(b.tempo)}</span>` : '') : b.target ? `<span>${ic('target')} ${esc(b.target)} reps</span>` : ''}
             <span>${ic('timer')} ${b.rest || defaultRest()}s</span>
-            ${best.e1rm ? `<span>${ic('trophy')} ${fmtNum(best.e1rm, 1)} kg</span>` : ''}
+            ${timed ? (best.tempo ? `<span>${ic('trophy')} ${fmtDuration(best.tempo)}</span>` : '') : best.e1rm ? `<span>${ic('trophy')} ${fmtNum(best.e1rm, 1)} kg</span>` : ''}
             ${lt ? `<span>${ic('history')} ${esc(relDay(lt.treino.data))}</span>` : '<span class="ink">primeira vez</span>'}
           </div></div>
         <button class="icon-btn" data-act="blockmenu" data-b="${b.key}" aria-label="Opções do exercício">${ic('more')}</button>
       </div>
       <div class="sets">
-        <div class="set-head"><span>Série</span><span>Anterior</span><span>kg</span><span>Reps</span><span>RPE</span><span>${doneN}/${b.sets.length}</span></div>
+        <div class="set-head ${timed ? 'timed' : ''}"><span>Série</span><span>Anterior</span>${timed ? '<span>Tempo</span>' : '<span>kg</span><span>Reps</span>'}<span>RPE</span>${timed ? '<span></span>' : ''}<span>${doneN}/${b.sets.length}</span></div>
         ${b.sets.map((s, si) => setRow(b, s, si)).join('')}
       </div>
       <div class="ex-foot"><button class="btn dashed" data-act="addset" data-b="${b.key}">${ic('plus', 'xs')} Série</button></div>
@@ -285,8 +284,9 @@ export function renderSession(main, nav, id) {
   const findSet = (bk, sk) => { const b = draft.blocks.find(x => x.key === bk); return { b, s: b?.sets.find(x => x.key === sk), bi: draft.blocks.indexOf(b) }; };
   const persist = () => { renumber(t, draft); saveDraft(t, draft); };
 
-  function commitSet(b, s, bi, row) {
+  function commitSet(b, s, bi, row, segundos = null) {
     const si = b.sets.indexOf(s);
+    if (timedOf(b)) return commitTimed(b, s, bi, si, row, segundos);
     const sug = suggestions(b, si);
     const read = f => num($(`[data-f="${f}"]`, row).value);
     const peso = read('peso') ?? sug.peso ?? null;
@@ -309,18 +309,50 @@ export function renderSession(main, nav, id) {
     return true;
   }
 
+  function commitTimed(b, s, bi, si, row, segundos) {
+    const tempo = segundos || parseTempo($('[data-f="tempo_seg"]', row).value) || suggestions(b, si).tempo;
+    if (!tempo) { toast('Informe o tempo ou toque em ▶'); $('[data-f="tempo_seg"]', row).focus(); return false; }
+    const rec = db.put('Series', {
+      id: uid(), treino_id: id, data: db.get('Treinos', id).data, exercicio_id: b.exId, exercicio_nome: b.nome, grupo: b.grupo,
+      ordem_exercicio: bi + 1, ordem_serie: si + 1, tipo: s.tipo || 'valida', peso: null, reps: null, tempo_seg: tempo,
+      rpe: num($('[data-f="rpe"]', row).value), observacao: s.obs || '',
+    }, { silent: true });
+    s.serieId = rec.id;
+    persist();
+    const prev = stats.bestTempo(b.exId, rec.id);
+    if (isWork(rec.tipo) && prev > 0 && tempo > prev) { toast(`Novo recorde! ${fmtDuration(tempo)} (antes ${fmtDuration(prev)})`, 4000, 'pr'); haptic([30, 60, 30]); }
+    else if (segundos) toast(`Série salva: ${fmtDuration(tempo)}`);
+    haptic();
+    if (live) startRest(b.rest || defaultRest());
+    return true;
+  }
+
+  async function holdSet(b, s, row) {
+    const si = b.sets.indexOf(s);
+    const target = parseTempo($('[data-f="tempo_seg"]', row).value) || suggestions(b, si).tempo;
+    lsSet('rest', null); renderRest(); // o descanso anterior acabou: não apita no meio da série
+    const seg = await holdTimer({ title: b.nome, sub: `Série ${si + 1} de ${b.sets.length}`, target });
+    if (!seg) return;
+    if (commitSet(b, s, draft.blocks.indexOf(b), row, seg)) render();
+  }
+
   function uncommit(s) {
     const r = db.get('Series', s.serieId);
-    if (r) { Object.assign(s, { tipo: r.tipo, peso: r.peso, reps: r.reps, rpe: r.rpe, obs: r.observacao }); db.remove('Series', r.id); }
+    if (r) { Object.assign(s, { tipo: r.tipo, peso: r.peso, reps: r.reps, tempo_seg: r.tempo_seg, rpe: r.rpe, obs: r.observacao }); db.remove('Series', r.id); }
     s.serieId = null;
     persist();
   }
 
   async function blockMenu(b) {
     const bi = draft.blocks.indexOf(b);
+    const timed = timedOf(b), hasDone = b.sets.some(s => s.serieId);
     const opt = await choose(b.nome, [
       { icon: 'timer', label: 'Tempo de descanso', sub: `${b.rest || defaultRest()} segundos entre séries`, value: 'rest' },
-      { icon: 'target', label: 'Meta de repetições', sub: b.target ? `Atual: ${b.target}` : 'Ex.: 8-12', value: 'target' },
+      timed ? { icon: 'target', label: 'Meta de tempo', sub: b.tempo ? `Atual: ${fmtDuration(b.tempo)}` : 'Ex.: 45 ou 1:30', value: 'tempo' }
+        : { icon: 'target', label: 'Meta de repetições', sub: b.target ? `Atual: ${b.target}` : 'Ex.: 8-12', value: 'target' },
+      // com séries já marcadas não troca: misturaria segundos e repetições no mesmo bloco
+      ...(hasDone ? [] : [timed ? { icon: 'dumbbell', label: 'Registrar por peso e repetições', sub: 'Vale para este exercício daqui em diante', value: 'mode' }
+        : { icon: 'clock', label: 'Registrar por tempo', sub: 'Isométrico, com temporizador', value: 'mode' }]),
       { icon: 'swap', label: 'Trocar exercício', sub: 'Mantém as séries já feitas', value: 'swap' },
       ...(bi > 0 ? [{ icon: 'up', label: 'Mover para cima', value: 'up' }] : []),
       ...(bi < draft.blocks.length - 1 ? [{ icon: 'down', label: 'Mover para baixo', value: 'down' }] : []),
@@ -338,6 +370,11 @@ export function renderSession(main, nav, id) {
     } else if (opt === 'rest') {
       const v = num(await promptBox('Descanso entre séries (segundos)', String(b.rest || defaultRest())));
       if (v) b.rest = v;
+    } else if (opt === 'mode') {
+      stats.setTimed(b.exId, !timed);
+    } else if (opt === 'tempo') {
+      const v = await promptBox('Meta de tempo (segundos ou min:seg)', b.tempo ? String(b.tempo) : '', { placeholder: '45' });
+      if (v !== null) b.tempo = parseTempo(v);
     } else if (opt === 'target') {
       const v = await promptBox('Meta de repetições (ex.: 8-12)', b.target || '');
       if (v !== null) b.target = v.trim();
@@ -374,7 +411,7 @@ export function renderSession(main, nav, id) {
       const v = await promptBox('Observação da série', vals.obs || '', { multiline: true }); if (v === null) return;
       if (s.serieId) db.put('Series', { id: s.serieId, observacao: v.trim() }, { silent: true }); else s.obs = v.trim();
     } else if (opt === 'dup') {
-      b.sets.splice(b.sets.indexOf(s) + 1, 0, { ...emptySet(vals.tipo), peso: vals.peso, reps: vals.reps, rpe: vals.rpe });
+      b.sets.splice(b.sets.indexOf(s) + 1, 0, { ...emptySet(vals.tipo), peso: vals.peso, reps: vals.reps, tempo_seg: vals.tempo_seg, rpe: vals.rpe });
     } else if (opt === 'del') {
       if (s.serieId) db.remove('Series', s.serieId);
       b.sets.splice(b.sets.indexOf(s), 1);
@@ -441,8 +478,8 @@ export function renderSession(main, nav, id) {
           <div class="kpi"><span class="v">${exN}</span><span class="l">exercícios</span></div>
         </div>
         ${prs.length ? `<div class="stack tight">${prs.map(p => `<div class="pr-row"><span class="icontile gold">${ic('trophy', 'sm')}</span>
-          <span class="li-main"><span class="li-title">${esc(p.nome)}</span><span class="li-sub">${fmtKg(p.s.peso)} × ${p.s.reps} · 1RM est. ${fmtNum(p.v, 1)} kg</span></span>
-          <span class="tiny ink" style="font-weight:700">+${fmtNum(p.v - p.prev, 1)}</span></div>`).join('')}</div>` : ''}`,
+          <span class="li-main"><span class="li-title">${esc(p.nome)}</span><span class="li-sub">${p.tempo ? `${fmtDuration(p.v)} segurando` : `${fmtKg(p.s.peso)} × ${p.s.reps} · 1RM est. ${fmtNum(p.v, 1)} kg`}</span></span>
+          <span class="tiny ink" style="font-weight:700">+${fmtNum(p.v - p.prev, 1)}${p.tempo ? 's' : ''}</span></div>`).join('')}</div>` : ''}`,
       actions: [{ label: 'Fechar', cls: 'primary big', value: true }],
     });
     nav('#/');
@@ -456,6 +493,7 @@ export function renderSession(main, nav, id) {
     if (act === 'check' && b && s) {
       if (s.serieId) uncommit(s); else if (!commitSet(b, s, bi, row)) return;
       render();
+    } else if (act === 'hold' && b && s) { holdSet(b, s, row);
     } else if (act === 'type' && s) {
       const cur = setValues(s).tipo || 'valida';
       const next = SET_TYPE_ORDER[(SET_TYPE_ORDER.indexOf(cur) + 1) % SET_TYPE_ORDER.length];
@@ -489,7 +527,11 @@ export function renderSession(main, nav, id) {
     }
     const row = inp.closest('.set'); if (!row || !inp.dataset.f) return;
     const { s } = findSet(row.dataset.b, row.dataset.s); if (!s) return;
-    const v = num(inp.value);
+    const v = inp.dataset.f === 'tempo_seg' ? parseTempo(inp.value) : num(inp.value);
+    if (inp.dataset.f === 'tempo_seg') {
+      if (s.serieId && !v) { toast('O tempo não pode ficar vazio'); render(); return; }
+      inp.value = v ? fmtDuration(v) : '';
+    }
     if (s.serieId) {
       if (inp.dataset.f === 'reps' && !v) { toast('Repetições não podem ficar vazias'); render(); return; }
       db.put('Series', { id: s.serieId, [inp.dataset.f]: v }, { silent: true });

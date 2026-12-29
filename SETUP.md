@@ -71,3 +71,4 @@ Detalhes:
 - Pode olhar, filtrar e criar gráficos à vontade na planilha. Se editar um valor à mão, ele chega ao app na próxima sincronização.
 - Para apagar um registro, escreva `sim` na coluna **excluido** (não apague a linha — senão o celular manda de volta).
 - Não renomeie as abas nem os cabeçalhos.
+- Exercícios isométricos (prancha etc.) são gravados por tempo: na aba Series, a coluna **reps** mostra os segundos, por exemplo `45s`.

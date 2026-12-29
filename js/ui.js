@@ -97,7 +97,7 @@ export function pickExercise(title = 'Adicionar exercício') {
         list.innerHTML = items.slice(0, 200).map(e => `
           <button class="pick-item" data-id="${esc(e.id)}">
             <span class="icontile ${recent.has(e.id) ? 'soft' : ''}">${esc(initials(e.nome))}</span>
-            <span class="c-main"><span>${esc(e.nome)}</span><small>${esc(e.grupo)} · ${esc(e.equipamento || '')}${recent.has(e.id) ? ' · recente' : ''}</small></span>
+            <span class="c-main"><span>${esc(e.nome)}</span><small>${esc(e.grupo)} · ${esc(e.equipamento || '')}${e.por_tempo ? ' · por tempo' : ''}${recent.has(e.id) ? ' · recente' : ''}</small></span>
           </button>`).join('') || '<p class="empty">Nada encontrado.</p>';
       };
       q.oninput = draw;
@@ -121,10 +121,11 @@ export async function editExercise(ex) {
       <div class="grid2">
         <label>Grupo muscular<select id="ee-g">${GROUPS.map(g => `<option ${g === ex.grupo ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></label>
         <label>Equipamento<select id="ee-e">${EQUIPMENT.map(g => `<option ${g === ex.equipamento ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></label>
-      </div>`,
+      </div>
+      <label>Como registrar<select id="ee-t"><option value="0">Peso e repetições</option><option value="1" ${ex.por_tempo ? 'selected' : ''}>Tempo (isométrico, com temporizador)</option></select></label>`,
     actions: [{ label: 'Cancelar', value: null }, {
       label: 'Salvar', cls: 'primary',
-      value: d => ({ nome: $('#ee-n', d).value.trim(), grupo: $('#ee-g', d).value, equipamento: $('#ee-e', d).value }),
+      value: d => ({ nome: $('#ee-n', d).value.trim(), grupo: $('#ee-g', d).value, equipamento: $('#ee-e', d).value, por_tempo: $('#ee-t', d).value === '1' }),
     }],
   });
   if (!res || !res.nome) return null;

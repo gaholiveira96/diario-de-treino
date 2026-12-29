@@ -64,13 +64,13 @@ const RAW = [
   ['Abdominal supra', 'Abdômen', 'Peso corporal'], ['Abdominal na polia (crunch)', 'Abdômen', 'Polia'],
   ['Abdominal máquina', 'Abdômen', 'Máquina'], ['Elevação de pernas suspenso', 'Abdômen', 'Peso corporal'],
   ['Elevação de pernas no banco', 'Abdômen', 'Peso corporal'], ['Prancha', 'Abdômen', 'Peso corporal'],
-  ['Prancha lateral', 'Abdômen', 'Peso corporal'], ['Abdominal infra', 'Abdômen', 'Peso corporal'],
+  ['Prancha lateral', 'Abdômen', 'Peso corporal'], ['Canoa isométrica (hollow hold)', 'Abdômen', 'Peso corporal'], ['Abdominal infra', 'Abdômen', 'Peso corporal'],
   ['Abdominal oblíquo', 'Abdômen', 'Peso corporal'], ['Roda abdominal', 'Abdômen', 'Outro'],
   ['Pallof press', 'Abdômen', 'Polia'], ['Rotação na polia (lenhador)', 'Abdômen', 'Polia'],
   ['Dead bug', 'Abdômen', 'Peso corporal'],
   // Lombar
   ['Extensão lombar (banco romano)', 'Lombar', 'Peso corporal'], ['Hiperextensão com carga', 'Lombar', 'Outro'],
-  ['Good morning', 'Lombar', 'Barra'], ['Bird dog', 'Lombar', 'Peso corporal'],
+  ['Good morning', 'Lombar', 'Barra'], ['Bird dog', 'Lombar', 'Peso corporal'], ['Superman isométrico', 'Lombar', 'Peso corporal'],
   // Quadríceps
   ['Agachamento livre', 'Quadríceps', 'Barra'], ['Agachamento frontal', 'Quadríceps', 'Barra'],
   ['Agachamento no Smith', 'Quadríceps', 'Smith'], ['Agachamento hack', 'Quadríceps', 'Máquina'],
@@ -89,9 +89,10 @@ const RAW = [
   ['Levantamento terra sumô', 'Posterior', 'Barra'],
   // Glúteos
   ['Elevação pélvica com barra (hip thrust)', 'Glúteos', 'Barra'], ['Elevação pélvica máquina', 'Glúteos', 'Máquina'],
-  ['Ponte de glúteo', 'Glúteos', 'Peso corporal'], ['Glúteo na polia (coice)', 'Glúteos', 'Polia'],
+  ['Ponte de glúteo', 'Glúteos', 'Peso corporal'], ['Ponte de glúteo isométrica', 'Glúteos', 'Peso corporal'], ['Glúteo na polia (coice)', 'Glúteos', 'Polia'],
   ['Glúteo máquina (coice)', 'Glúteos', 'Máquina'], ['Pull-through na polia', 'Glúteos', 'Polia'],
   ['Kettlebell swing', 'Glúteos', 'Kettlebell'],
+  ['Agachamento isométrico na parede (wall sit)', 'Quadríceps', 'Peso corporal'],
   // Adutores / Abdutores
   ['Cadeira adutora', 'Adutores', 'Máquina'], ['Adução na polia', 'Adutores', 'Polia'],
   ['Agachamento sumô com halter', 'Adutores', 'Halter'], ['Prancha de Copenhagen', 'Adutores', 'Peso corporal'],
@@ -113,4 +114,8 @@ export function slug(s) {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-export const BUILTIN = RAW.map(([nome, grupo, equipamento]) => ({ id: 'b-' + slug(nome), nome, grupo, equipamento, builtin: true }));
+/** Isométricos: registrados por tempo em vez de peso e repetições. */
+const POR_TEMPO = new Set(['Prancha', 'Prancha lateral', 'Prancha de Copenhagen', 'Suspensão na barra (dead hang)', 'Canoa isométrica (hollow hold)',
+  'Superman isométrico', 'Ponte de glúteo isométrica', 'Agachamento isométrico na parede (wall sit)']);
+
+export const BUILTIN = RAW.map(([nome, grupo, equipamento]) => ({ id: 'b-' + slug(nome), nome, grupo, equipamento, builtin: true, por_tempo: POR_TEMPO.has(nome) }));

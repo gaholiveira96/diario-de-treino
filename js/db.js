@@ -1,6 +1,6 @@
 // Armazenamento local (IndexedDB) com cópia em memória e fila de envio para a planilha.
 export const TABLES = ['Treinos', 'Series', 'Corridas', 'Rotinas', 'Exercicios', 'Medidas', 'Perfil'];
-const NUMERIC = new Set(['ordem_exercicio', 'ordem_serie', 'peso', 'reps', 'rpe', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'ordem', 'gordura', 'cintura', 'altura', 'atividade']);
+const NUMERIC = new Set(['ordem_exercicio', 'ordem_serie', 'peso', 'reps', 'rpe', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'ordem', 'gordura', 'cintura', 'altura', 'atividade', 'tempo_seg']);
 
 const state = Object.fromEntries(TABLES.map(t => [t, new Map()]));
 const queue = new Map();   // "Tabela:id" -> versão
@@ -72,10 +72,33 @@ export function put(table, row, { silent = false } = {}) {
 export function putMany(table, rows) { rows.forEach(r => put(table, r, { silent: true })); emit(table); }
 export function remove(table, id) { if (state[table].has(id)) put(table, { id, excluido: true }); }
 
-function normalize(table, row) {
+/*
+ * Séries e exercícios por tempo usam colunas que a planilha já tem, para não exigir script novo:
+ *   Series.reps = "45s"  <->  tempo_seg: 45
+ *   Exercicios.equipamento = "Halter · por tempo"  <->  por_tempo: true
+ */
+const TEMPO_RE = /^\s*(\d+)\s*s\s*$/i;
+const MODO_RE = /\s*· por (tempo|repetições)$/;
+export function toWire(table, row) {
+  if (table === 'Series' && row.tempo_seg) { const { tempo_seg, ...r } = row; return { ...r, reps: `${tempo_seg}s` }; }
+  if (table === 'Exercicios' && typeof row.por_tempo === 'boolean') {
+    const { por_tempo, ...r } = row;
+    return { ...r, equipamento: `${r.equipamento || 'Outro'} · por ${por_tempo ? 'tempo' : 'repetições'}` };
+  }
+  return row;
+}
+function fromWire(table, row) {
+  if (table === 'Series') { const m = TEMPO_RE.exec(row.reps ?? ''); if (m) return { ...row, reps: null, tempo_seg: Number(m[1]) }; }
+  if (table === 'Exercicios') { const m = MODO_RE.exec(row.equipamento ?? ''); if (m) return { ...row, equipamento: row.equipamento.replace(MODO_RE, ''), por_tempo: m[1] === 'tempo' }; }
+  return row;
+}
+
+function normalize(table, raw) {
+  const row = fromWire(table, raw);
   const out = {};
   for (const [k, v] of Object.entries(row)) {
-    if (k === 'excluido') out[k] = v === true || v === 'sim' || v === 'TRUE' || v === 1;
+    if (k === 'por_tempo') out[k] = v === true || v === 'true';
+    else if (k === 'excluido') out[k] = v === true || v === 'sim' || v === 'TRUE' || v === 1;
     else if (NUMERIC.has(k)) out[k] = v === '' || v === null ? null : Number(v);
     else if (k === 'itens') { try { out[k] = typeof v === 'string' ? (v ? JSON.parse(v) : []) : v; } catch { out[k] = []; } }
     else out[k] = v === null ? '' : String(v);

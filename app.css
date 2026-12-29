@@ -584,3 +584,28 @@ button.pr-row:active { background: var(--surface-3); }
 .badge.strava { background: rgba(252, 76, 2, .14); color: var(--strava); }
 .icontile.strava { background: var(--strava); color: #fff; }
 .strava-link { color: var(--strava); font-weight: 700; }
+
+/* ---------- séries por tempo ---------- */
+.set-head.timed, .set.timed { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, .8fr) 44px 44px; }
+.go { width: 44px; height: 42px; border-radius: 13px; border: 0; background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; transition: transform .1s; }
+.go:active { transform: scale(.9); }
+dialog.hold {
+  border: 0; margin: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; background: var(--bg); color: var(--text);
+  padding: calc(env(safe-area-inset-top) + 18px) 20px calc(env(safe-area-inset-bottom) + 20px); overflow-y: auto;
+}
+dialog.hold[open] { display: flex; flex-direction: column; align-items: center; gap: 16px; animation: fade .2s; }
+.hold > * { width: 100%; max-width: 420px; }
+.hold-top { display: flex; align-items: flex-start; gap: 10px; }
+.hold-ring { position: relative; flex: 1; min-height: 220px; display: grid; place-items: center; }
+.hold-ring svg { width: min(100%, 46vh, 340px); transform: rotate(-90deg); overflow: visible; }
+.hold-ring circle { fill: none; stroke-width: 11; }
+.hold-ring .track { stroke: var(--surface-3); }
+.hold-ring .val { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .12s linear; }
+.hold[data-phase="prep"] .val { stroke: var(--warn); }
+.hold-in { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.hold-in b { font-family: var(--display); font-weight: 800; font-size: 5.6rem; line-height: .95; font-variant-numeric: tabular-nums; }
+.hold-adj { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.hold-adj .btn { padding: 0; }
+.hold-main { min-height: 72px; font-size: 1.25rem; border-radius: 22px; flex: none; }
+@media (max-width: 360px) { .set-head.timed, .set.timed { grid-template-columns: 30px minmax(0, .9fr) minmax(0, 1.2fr) minmax(0, .75fr) 40px 40px; } .go { width: 40px; } }
+.rest-ring .ic { position: static; transform: none; }

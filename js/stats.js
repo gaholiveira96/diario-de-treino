@@ -5,8 +5,14 @@ import { e1rm, isWork, todayStr, addDays, daysBetween } from './util.js';
 
 export function exercises() {
   const map = new Map(BUILTIN.map(e => [e.id, e]));
-  db.all('Exercicios').forEach(e => map.set(e.id, { ...e, builtin: false }));
+  // uma linha com id da biblioteca ("b-…") só ajusta o exercício original (ex.: registrar por tempo)
+  db.all('Exercicios').forEach(e => map.set(e.id, { ...map.get(e.id), ...e, builtin: e.id.startsWith('b-') }));
   return map;
+}
+export function isTimed(exId) { return !!exercise(exId)?.por_tempo; }
+export function setTimed(exId, por_tempo) {
+  const ex = exercise(exId); if (!ex) return;
+  db.put('Exercicios', { id: ex.id, nome: ex.nome, grupo: ex.grupo, equipamento: ex.equipamento, por_tempo }, { silent: true });
 }
 export function exercise(id) { return exercises().get(id) || null; }
 
@@ -45,12 +51,13 @@ export function lastTime(exId, excludeTreinoId) {
 }
 
 export function bestOf(sets) {
-  let best = { e1rm: 0, peso: 0, set: null };
+  let best = { e1rm: 0, peso: 0, set: null, tempo: 0, tempoSet: null };
   for (const s of sets) {
     if (!isWork(s.tipo)) continue;
     const v = e1rm(s.peso, s.reps);
     if (v && v > best.e1rm) best = { ...best, e1rm: v, set: s };
     if (s.peso && s.peso > best.peso) best.peso = s.peso;
+    if (s.tempo_seg > best.tempo) { best.tempo = s.tempo_seg; best.tempoSet = s; }
   }
   return best;
 }
@@ -64,6 +71,12 @@ export function bestE1rm(exId, excludeSerieId) {
   }
   return best;
 }
+
+/** Maior tempo do exercício, desconsiderando uma série. */
+export function bestTempo(exId, excludeSerieId) {
+  return maxOf(historyOf(exId).flatMap(h => h.sets).filter(s => s.id !== excludeSerieId && isWork(s.tipo)).map(s => s.tempo_seg || 0));
+}
+const maxOf = xs => xs.reduce((a, b) => Math.max(a, b), 0);
 
 export function summary(fromDate, toDate = todayStr()) {
   const ex = exercises();
@@ -102,23 +115,26 @@ export function groupRecency() {
   return MAIN_GROUPS.map(g => ({ grupo: g, last: last[g] || null, dias: last[g] ? daysBetween(last[g], today) : null }));
 }
 
-/** Recordes (1RM estimado) batidos no período. */
+/** Recordes (1RM estimado, ou maior tempo nos isométricos) batidos no período. */
 export function recentPRs(fromDate) {
   const tmap = new Map(db.all('Treinos').map(t => [t.id, t]));
   const ex = exercises();
   const byEx = new Map();
   for (const s of liveSeries()) {
     if (!isWork(s.tipo)) continue;
-    const v = e1rm(s.peso, s.reps); if (!v) continue;
+    const v = s.tempo_seg || e1rm(s.peso, s.reps); if (!v) continue;
     if (!byEx.has(s.exercicio_id)) byEx.set(s.exercicio_id, []);
     byEx.get(s.exercicio_id).push({ s, v, data: tmap.get(s.treino_id).data, ord: tmap.get(s.treino_id).data + (tmap.get(s.treino_id).inicio || '') + String(s.ordem_serie).padStart(3, '0') });
   }
   const out = [];
-  for (const [exId, list] of byEx) {
+  for (const [exId, all] of byEx) {
+    // não compara segundos com quilos se o exercício mudou de modo no meio do caminho
+    const tempo = !!all.reduce((a, b) => (b.ord > a.ord ? b : a)).s.tempo_seg;
+    const list = all.filter(x => !!x.s.tempo_seg === tempo);
     list.sort((a, b) => a.ord.localeCompare(b.ord));
     let best = 0, rec = null;
     for (const it of list) { if (it.v > best + 1e-9) { if (it.data >= fromDate && best > 0) rec = { ...it, prev: best }; best = it.v; } }
-    if (rec) out.push({ exId, nome: ex.get(exId)?.nome || rec.s.exercicio_nome, ...rec });
+    if (rec) out.push({ exId, nome: ex.get(exId)?.nome || rec.s.exercicio_nome, tempo, ...rec });
   }
   return out.sort((a, b) => b.data.localeCompare(a.data));
 }

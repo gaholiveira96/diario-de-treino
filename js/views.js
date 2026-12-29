@@ -6,7 +6,7 @@ import { startWorkout, newPastWorkout } from './session.js';
 import { GROUPS } from './exercises.js';
 import {
   esc, $, $$, uid, num, todayStr, addDays, weekStart, parseDate, fmtDate, fmtKg, fmtNum, fmtTon, fmtDuration, parseDuration,
-  fmtPace, relDay, e1rm, isWork, MONTHS, lsGet, lsSet, download, SET_TYPES, ic, fmtLong, greeting, WEEKDAY_SHORT,
+  fmtPace, relDay, e1rm, isWork, MONTHS, lsGet, lsSet, download, SET_TYPES, ic, fmtLong, greeting, WEEKDAY_SHORT, fmtSet, parseTempo,
 } from './util.js';
 import { toast, modal, confirmBox, choose, pickExercise, editExercise, lineChart, hbars, vbars, ring } from './ui.js';
 import { progressSwitch, homeBodyCard, medidaSheet } from "./body.js";
@@ -319,7 +319,8 @@ export function routineEdit(main, nav, id) {
           </div>
           <div class="grid3">
             <label>Séries<input data-f="series" inputmode="numeric" value="${esc(it.series ?? 3)}" class="center"></label>
-            <label>Reps<input data-f="reps" value="${esc(it.reps ?? '8-12')}" class="center"></label>
+            ${ex?.por_tempo ? `<label>Tempo<input data-f="tempo" inputmode="numeric" value="${fmtDuration(it.tempo || 30)}" class="center" aria-label="Tempo (segundos ou min:seg)"></label>`
+              : `<label>Reps<input data-f="reps" value="${esc(it.reps ?? '8-12')}" class="center"></label>`}
             <label>Descanso (s)<input data-f="descanso" inputmode="numeric" value="${esc(it.descanso ?? '')}" placeholder="${defRest}" class="center"></label>
           </div></section>`;
       }).join('')}
@@ -331,7 +332,7 @@ export function routineEdit(main, nav, id) {
     r.nome = $('#r-nome', main)?.value.trim() ?? r.nome;
     $$('[data-i]', main).forEach(card => {
       const it = r.itens[+card.dataset.i];
-      $$('[data-f]', card).forEach(inp => { it[inp.dataset.f] = inp.dataset.f === 'reps' ? inp.value.trim() : num(inp.value); });
+      $$('[data-f]', card).forEach(inp => { it[inp.dataset.f] = inp.dataset.f === 'reps' ? inp.value.trim() : inp.dataset.f === 'tempo' ? parseTempo(inp.value) : num(inp.value); });
     });
   };
   main.onclick = async e => {
@@ -391,8 +392,8 @@ export function progress(main, nav) {
         <div class="card-head"><h3>Recordes</h3>${prs.length ? `<span class="badge gold">${ic('trophy', 'xs')} ${prs.length}</span>` : ''}</div>
         ${prs.length ? `<div class="stack tight">${prs.slice(0, 8).map(p => `<a class="pr-row" href="#/exercicio/${encodeURIComponent(p.exId)}">
           <span class="icontile gold">${ic('trophy', 'sm')}</span>
-          <span class="li-main"><span class="li-title">${esc(p.nome)}</span><span class="li-sub">${esc(fmtDate(p.data))} · ${fmtKg(p.s.peso)} × ${p.s.reps}</span></span>
-          <span class="col" style="align-items:flex-end"><b class="display" style="font-size:1.25rem">${fmtNum(p.v, 1)}</b><span class="tiny ink">+${fmtNum(p.v - p.prev, 1)} kg</span></span></a>`).join('')}</div>`
+          <span class="li-main"><span class="li-title">${esc(p.nome)}</span><span class="li-sub">${esc(fmtDate(p.data))} · ${p.tempo ? 'maior tempo' : `${fmtKg(p.s.peso)} × ${p.s.reps}`}</span></span>
+          <span class="col" style="align-items:flex-end"><b class="display" style="font-size:1.25rem">${p.tempo ? fmtDuration(p.v) : fmtNum(p.v, 1)}</b><span class="tiny ink">+${fmtNum(p.v - p.prev, 1)} ${p.tempo ? 's' : 'kg'}</span></span></a>`).join('')}</div>`
           : '<p class="muted small">Nenhum recorde novo no período. O 1RM estimado de cada exercício é comparado com todo o seu histórico.</p>'}
       </section>
 
@@ -403,7 +404,7 @@ export function progress(main, nav) {
         return `<a class="li" href="#/exercicio/${encodeURIComponent(id)}">
           <span class="icontile soft display" style="font-size:.95rem">${esc(initials(ex?.nome || v.nome))}</span>
           <span class="li-main"><span class="li-title">${esc(ex?.nome || v.nome)}</span><span class="li-sub">${esc(ex?.grupo || '')} · ${esc(relDay(v.d))}</span></span>
-          <span class="li-trail">${best.e1rm ? `<span class="col" style="align-items:flex-end"><span class="li-val">${fmtNum(best.e1rm, 0)}</span><span class="tiny faint">1RM kg</span></span>` : ''}${ic('chev', 'sm')}</span></a>`;
+          <span class="li-trail">${ex?.por_tempo && best.tempo ? `<span class="col" style="align-items:flex-end"><span class="li-val">${fmtDuration(best.tempo)}</span><span class="tiny faint">melhor</span></span>` : best.e1rm ? `<span class="col" style="align-items:flex-end"><span class="li-val">${fmtNum(best.e1rm, 0)}</span><span class="tiny faint">1RM kg</span></span>` : ''}${ic('chev', 'sm')}</span></a>`;
       }).join('')}</div>` : '<p class="empty">Os exercícios que você fizer aparecem aqui.</p>'}`;
   };
   main.onclick = e => { const p = e.target.closest('[data-p]')?.dataset.p; if (p) { period = +p; lsSet('period', period); draw(); } };
@@ -442,21 +443,23 @@ export function exerciseDetail(main, nav, id) {
     const hist = stats.historyOf(id);
     const name = ex?.nome || hist[0]?.sets[0]?.exercicio_nome || 'Exercício';
     const best = stats.bestOf(hist.flatMap(h => h.sets));
-    const points = hist.slice().reverse().map(h => ({ x: fmtDate(h.treino.data, false), y: stats.bestOf(h.sets).e1rm })).filter(p => p.y);
+    const timed = !!ex?.por_tempo;
+    const points = hist.slice().reverse().map(h => ({ x: fmtDate(h.treino.data, false), y: stats.bestOf(h.sets)[timed ? 'tempo' : 'e1rm'] })).filter(p => p.y);
+    const holdTotal = hist.reduce((a, h) => a + h.sets.reduce((c, s) => c + (s.tempo_seg || 0), 0), 0);
     main.innerHTML = `
       <section class="hero">
         <div class="row between"><span class="eyebrow">${esc([ex?.grupo, ex?.equipamento].filter(Boolean).join(' · '))}</span>
           ${ex && !ex.builtin ? `<button class="btn soft sm" data-act="edit">${ic('edit', 'xs')} Editar</button>` : ''}</div>
         <div class="hero-title">${esc(name)}</div>
-        <div class="kpis">${kpi(best.e1rm ? `${fmtNum(best.e1rm, 1)}` : '–', '1RM estimado (kg)', 'accent')}${kpi(best.peso ? fmtNum(best.peso, 2) : '–', 'maior carga (kg)')}${kpi(hist.length, 'sessões')}</div>
-        ${best.set ? `<span class="small muted">${ic('trophy', 'xs')} Melhor série: <b style="color:var(--text)">${fmtKg(best.set.peso)} × ${best.set.reps}</b> em ${esc(fmtDate(best.set.data))}</span>` : ''}
+        <div class="kpis">${timed ? kpi(best.tempo ? fmtDuration(best.tempo) : '–', 'melhor tempo', 'accent') + kpi(holdTotal ? fmtDuration(holdTotal) : '–', 'tempo total') : ''}${timed ? '' : kpi(best.e1rm ? `${fmtNum(best.e1rm, 1)}` : '–', '1RM estimado (kg)', 'accent') + kpi(best.peso ? fmtNum(best.peso, 2) : '–', 'maior carga (kg)')}${kpi(hist.length, 'sessões')}</div>
+        ${!timed && best.set ? `<span class="small muted">${ic('trophy', 'xs')} Melhor série: <b style="color:var(--text)">${fmtKg(best.set.peso)} × ${best.set.reps}</b> em ${esc(fmtDate(best.set.data))}</span>` : ''}
       </section>
-      <section class="card"><div class="card-head"><h3>Evolução do 1RM estimado</h3><span class="tiny muted">kg</span></div>${lineChart(points.slice(-30), { fmt: v => fmtNum(v, 0) })}</section>
+      <section class="card"><div class="card-head"><h3>${timed ? 'Evolução do melhor tempo' : 'Evolução do 1RM estimado'}</h3><span class="tiny muted">${timed ? 'min:seg' : 'kg'}</span></div>${lineChart(points.slice(-30), { fmt: v => (timed ? fmtDuration(v) : fmtNum(v, 0)) })}</section>
       <div class="sec"><h2>Sessões</h2></div>
       ${hist.length ? `<div class="list">${hist.map(h => `<a class="li" href="#/treino/${h.treino.id}">
         ${datetile(h.treino.data)}
         <span class="li-main"><span class="li-title">${esc(h.treino.rotina_nome || 'Treino livre')}</span>
-          <span class="li-sub">${h.sets.map(s => `${!isWork(s.tipo) ? SET_TYPES[s.tipo]?.short + ' ' : ''}${fmtNum(s.peso ?? 0, 2)}×${s.reps ?? '–'}${s.rpe ? `@${fmtNum(s.rpe, 1)}` : ''}`).join('  ·  ')}</span></span>
+          <span class="li-sub">${h.sets.map(s => `${!isWork(s.tipo) ? SET_TYPES[s.tipo]?.short + ' ' : ''}${fmtSet(s)}${s.rpe ? `@${fmtNum(s.rpe, 1)}` : ''}`).join('  ·  ')}</span></span>
         <span class="li-trail">${ic('chev', 'sm')}</span></a>`).join('')}</div>` : '<p class="empty">Você ainda não fez este exercício.</p>'}
       ${ex && !ex.builtin ? `<button class="btn danger block" data-act="del">${ic('trash', 'sm')} Excluir exercício</button>` : ''}`;
   };
@@ -720,7 +723,7 @@ export function settings(main, nav) {
       const tmap = new Map(db.all('Treinos').map(t => [t.id, t]));
       const rows = db.all('Series').filter(s => tmap.has(s.treino_id)).map(s => ({ ...s, treino: tmap.get(s.treino_id).rotina_nome, e1rm: e1rm(s.peso, s.reps) ? Math.round(e1rm(s.peso, s.reps) * 10) / 10 : '' }))
         .sort((a, b) => a.data.localeCompare(b.data) || a.treino_id.localeCompare(b.treino_id) || (a.ordem_exercicio - b.ordem_exercicio) || (a.ordem_serie - b.ordem_serie));
-      download(`series-${todayStr()}.csv`, csv(rows, ['data', 'treino', 'exercicio_nome', 'grupo', 'ordem_serie', 'tipo', 'peso', 'reps', 'rpe', 'e1rm', 'observacao']), 'text/csv');
+      download(`series-${todayStr()}.csv`, csv(rows, ['data', 'treino', 'exercicio_nome', 'grupo', 'ordem_serie', 'tipo', 'peso', 'reps', 'tempo_seg', 'rpe', 'e1rm', 'observacao']), 'text/csv');
     }
     if (act === 'csvbody') download(`medidas-${todayStr()}.csv`, csv(db.all('Medidas').sort((a, b) => a.data.localeCompare(b.data)), ['data', 'peso', 'gordura', 'cintura', 'observacao']), 'text/csv');
     if (act === 'csvrun') download(`corridas-${todayStr()}.csv`, csv(db.all('Corridas'), ['data', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'observacao']), 'text/csv');

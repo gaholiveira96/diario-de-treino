@@ -68,6 +68,15 @@ export function e1rm(peso, reps) {
   return peso * (1 + reps / 30);
 }
 
+/** Tempo de uma série isométrica: "45" = segundos, "1:30" = min:seg. */
+export function parseTempo(str) {
+  const s = String(str ?? '').trim().replace(/s$/i, '');
+  const v = s.includes(':') ? parseDuration(s) : num(s);
+  return v && v > 0 ? Math.round(v) : null;
+}
+/** Texto curto de uma série: "0:45" (tempo) ou "80×10". */
+export function fmtSet(s) { return s.tempo_seg ? fmtDuration(s.tempo_seg) : `${fmtNum(s.peso ?? 0, 2)}×${s.reps ?? '–'}`; }
+
 export const SET_TYPES = {
   valida: { short: 'V', label: 'Válida' },
   aquecimento: { short: 'A', label: 'Aquecimento' },

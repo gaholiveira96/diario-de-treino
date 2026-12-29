@@ -54,7 +54,7 @@ export function sync() {
         for (let guard = 0; guard < 50; guard++) {
           const ops = db.pendingOps(400, allowed);
           if (!ops.length) break;
-          const r = await call('POST', null, { ops: ops.map(o => ({ table: o.table, row: o.row })) });
+          const r = await call('POST', null, { ops: ops.map(o => ({ table: o.table, row: db.toWire(o.table, o.row) })) });
           if (r.tables) db.setMeta('serverTables', r.tables);
           db.ackOps(ops);
         }
