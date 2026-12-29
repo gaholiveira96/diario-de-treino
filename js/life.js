@@ -251,9 +251,9 @@ export function tasks(main) {
 /* ================= HÁBITOS ================= */
 
 const DIAS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-const due = (h, date) => (h.dias || '0123456').includes(String(parseDate(date).getDay()));
+export const due = (h, date) => (h.dias || '0123456').includes(String(parseDate(date).getDay()));
 export const habitsSorted = () => db.all('Habitos').sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
-const isDone = (h, date) => !!db.get('HabitosFeitos', `${h.id}_${date}`);
+export const isDone = (h, date) => !!db.get('HabitosFeitos', `${h.id}_${date}`);
 export function habitsToday() { const l = habitsSorted().filter(h => due(h, todayStr())); return { total: l.length, feitos: l.filter(h => isDone(h, todayStr())).length }; }
 export function toggleHabit(id, date) {
   const key = `${id}_${date}`; haptic();

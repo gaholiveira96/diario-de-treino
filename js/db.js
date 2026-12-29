@@ -2,7 +2,7 @@
 export const TABLES = ['Treinos', 'Series', 'Corridas', 'Rotinas', 'Exercicios', 'Medidas', 'Perfil',
   'Metas', 'MetaRegistros', 'Tarefas', 'Habitos', 'HabitosFeitos', 'Vencimentos', 'Compras', 'Eventos',
   'Contas', 'Lancamentos', 'Fixas', 'Categorias',
-  'Refeicoes', 'Alimentos', 'Pratos', 'Agua', 'MetaNutri'];
+  'Refeicoes', 'Alimentos', 'Pratos', 'Agua', 'MetaNutri', 'Revisoes'];
 const NUMERIC = new Set(['ordem_exercicio', 'ordem_serie', 'peso', 'reps', 'rpe', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'ordem', 'gordura', 'cintura', 'altura', 'atividade', 'tempo_seg', 'alvo', 'inicial', 'valor', 'avisar_dias',
   'saldo_inicial', 'fecha', 'vence', 'limite', 'dia', 'parcela', 'parcelas',
   'gramas', 'kcal', 'prot', 'carb', 'gord', 'porcao_g', 'copos', 'fator', 'ajuste', 'prot_kg', 'agua_meta', 'kcal_fixa']);
@@ -19,7 +19,7 @@ function tx(stores, mode = 'readonly') { return idb.transaction(stores, mode); }
 
 export async function open() {
   idb = await new Promise((res, rej) => {
-    const r = indexedDB.open('diario-treino', 5);
+    const r = indexedDB.open('diario-treino', 6);
     r.onupgradeneeded = () => {
       const db = r.result;
       TABLES.forEach(t => { if (!db.objectStoreNames.contains(t)) db.createObjectStore(t, { keyPath: 'id' }); });

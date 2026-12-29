@@ -8,12 +8,13 @@ import * as L from './life.js';
 import { agenda } from './agenda.js';
 import { finance } from './finance.js';
 import { nutrition } from './food.js';
+import { review } from './review.js';
 import { lock, watch } from './lock.js';
 import { renderSession, initRestBar } from './session.js';
 import * as stats from './stats.js';
 import { $, $$, lsGet, debounce } from './util.js';
 
-window.APP_VERSION = "3.2.0";
+window.APP_VERSION = "3.3.0";
 
 window.applyTheme = () => {
   const t = lsGet('cfg', {}).theme || 'dark';
@@ -29,6 +30,7 @@ const routes = [
   [/^#?\/?$/, () => H.home, 'home'],
   [/^#\/areas$/, () => H.areasView, 'areas'],
   [/^#\/comida\/?(.*)$/, () => nutrition, 'areas', a => `comida/${a || 'hoje'}`],
+  [/^#\/semana\/?(.*)$/, () => review, 'areas'],
   [/^#\/agenda$/, () => agenda, 'agenda'],
   [/^#\/metas$/, () => L.goals, 'metas'],
   [/^#\/meta\/(.+)$/, () => L.goalDetail, 'metas'],

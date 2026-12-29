@@ -8,6 +8,7 @@ import { snapshot, medidaSheet } from './body.js';
 import { startWorkout } from './session.js';
 import { financeTile, txSheet } from './finance.js';
 import { foodTile, addFood } from './food.js';
+import { pendingReview, reviewArea, weekLabel } from './review.js';
 import { trainSheet } from './views.js';
 import { esc, $, $$, todayStr, addDays, weekStart, daysBetween, fmtLong, fmtNum, fmtDuration, greeting, lsGet, ic } from './util.js';
 import { modal, toast } from './ui.js';
@@ -34,6 +35,7 @@ export function areas() {
     { k: 'corpo', nome: 'Corpo', icon: 'scale', href: '#/corpo', v: c.last ? `${fmtNum(c.last.peso, 1)}<small>kg</small>` : '–', sub: dif !== null ? `${dif > 0 ? '+' : dif < 0 ? '−' : ''}${fmtNum(Math.abs(dif), 1)} kg desde o último` : c.last ? 'primeiro registro' : 'registre seu peso', pct: null },
     { k: 'compra', nome: 'Compras', icon: 'cart', href: '#/compras', v: compras || (carrinho ? 'Pronto' : '–'), sub: compras ? (compras === 1 ? 'item na lista' : 'itens na lista') : carrinho ? 'tudo no carrinho' : 'lista vazia', pct: carrinho ? (carrinho - compras) / carrinho * 100 : null },
     { k: 'venc', nome: 'Vencimentos', icon: 'bell', href: '#/vencimentos', v: vs.length || (prox ? Math.max(0, daysBetween(today, prox.data)) + '<small>d</small>' : '–'), sub: vs.length ? `${vs[0].nome}, ${L.when(vs[0].data)}` : prox ? `até ${prox.nome}` : 'CNH, IPVA, seguro', pct: null, alerta: vs.length > 0 },
+    { k: 'agenda', nome: 'Revisão da semana', icon: 'chart', href: '#/semana', soLista: true, ...reviewArea() },
   ];
 }
 
@@ -55,13 +57,14 @@ function hero() {
 export function home(main, nav) {
   let clock;
   const draw = () => {
-    clearInterval(clock);
+    clearInterval(clock); const rev = pendingReview();
     main.innerHTML = `
       <div class="greet"><span class="eyebrow">${esc(fmtLong(todayStr()))}</span></div>
       ${!sync.isConfigured() ? `<a class="banner" href="#/ajustes"><span class="icontile">${ic('sheet', 'sm')}</span><span class="grow"><b>Conecte sua planilha</b><span class="small muted">Seus dados estão só neste aparelho.</span></span>${ic('chev', 'sm')}</a>`
         : sync.scriptOutdated() ? `<a class="banner" href="#/ajustes"><span class="icontile">${ic('sheet', 'sm')}</span><span class="grow"><b>Falta atualizar a planilha</b><span class="small muted">Liga o Google Agenda e guarda as áreas novas. São 3 passos, no computador.</span></span>${ic('chev', 'sm')}</a>` : ''}
       ${hero()}
-      <div class="tiles">${areas().map(a => `<a class="tile c-${a.k} ${a.wide ? 'wide' : ''} ${a.alerta ? 'alert' : ''}" href="${a.href}"><span class="row between"><span class="icontile area">${ic(a.icon, 'sm')}</span><span class="tile-n">${a.nome}</span></span><span class="tile-v">${a.v}</span><span class="tile-s">${esc(a.sub)}</span>${a.pct === null ? '' : `<span class="bar"><i style="width:${Math.max(0, Math.min(100, a.pct))}%"></i></span>`}</a>`).join('')}</div>
+      ${rev ? `<a class="banner calm" href="#/semana/${rev}"><span class="icontile">${ic('chart', 'sm')}</span><span class="grow"><b>Feche a semana</b><span class="small muted">${weekLabel(rev)}: o que foi bem e o que ajustar.</span></span>${ic('chev', 'sm')}</a>` : ''}
+      <div class="tiles">${areas().filter(a => !a.soLista).map(a => `<a class="tile c-${a.k} ${a.wide ? 'wide' : ''} ${a.alerta ? 'alert' : ''}" href="${a.href}"><span class="row between"><span class="icontile area">${ic(a.icon, 'sm')}</span><span class="tile-n">${a.nome}</span></span><span class="tile-v">${a.v}</span><span class="tile-s">${esc(a.sub)}</span>${a.pct === null ? '' : `<span class="bar"><i style="width:${Math.max(0, Math.min(100, a.pct))}%"></i></span>`}</a>`).join('')}</div>
       ${sync.getStatus().pending && !sync.scriptOutdated() ? `<p class="faint tiny center">${sync.getStatus().pending} alteração(ões) aguardando envio</p>` : ''}`;
     const a = stats.activeTreino();
     if (a) { const t0 = new Date(a.inicio).getTime(), tick = () => { const el = $('#hc', main); if (el) el.textContent = fmtDuration((Date.now() - t0) / 1000); }; tick(); clock = setInterval(tick, 1000); }
@@ -82,7 +85,6 @@ export function home(main, nav) {
 export function areasView(main) {
   const draw = () => {
     main.innerHTML = `<div class="list">${areas().map(a => `<a class="li c-${a.k}" href="${a.href}"><span class="icontile area">${ic(a.icon, 'sm')}</span><span class="li-main"><span class="li-title">${a.nome}</span><span class="li-sub">${esc(a.sub)}</span></span><span class="li-trail"><span class="li-val">${a.v}</span>${ic('chev', 'sm')}</span></a>`).join('')}</div>
-      <p class="small muted center">A revisão da semana é a próxima.</p>
       <div class="list"><a class="li" href="#/ajustes"><span class="icontile">${ic('sliders', 'sm')}</span><span class="li-main"><span class="li-title">Ajustes</span><span class="li-sub">Planilha, PIN, tema e backup</span></span><span class="li-trail">${ic('chev', 'sm')}</span></a></div>`;
   };
   draw();

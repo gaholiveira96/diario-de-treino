@@ -712,3 +712,8 @@ label.btn { flex-direction: row; font-size: 1.05rem; color: var(--on-accent); cu
 .li.slim { min-height: 52px; } .meal { display: flex; flex-direction: column; gap: 10px; }
 .cam { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 18px; background: #000; }
 .big-input.center { text-align: center; }
+
+/* ---------- revisão ---------- */
+.banner.calm { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent-ink) 30%, transparent); } .banner.calm .icontile { background: var(--accent); color: var(--on-accent); }
+.li-main.wrap { white-space: normal; font-weight: 600; font-size: .95rem; }
+.kpis.fill .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
