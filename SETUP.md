@@ -56,7 +56,7 @@ Só corridas (Run, Trail Run e esteira/Virtual Run); pedal, caminhada e muscula�
    - **Categoria:** Training
    - **Site:** `https://gaholiveira96.github.io/diario-de-treino/`
    - **Domínio de retorno da autorização:** `script.google.com`
-   - **Ícone:** qualquer imagem (pode usar `icons/icon-512.png` deste repositório)
+   - **Ícone:** qualquer imagem (pode usar `icons/eixo-512.png` deste repositório)
 2. Na planilha: **Eixo → Conectar Strava**. Cole a URL `/exec` (se pedir), o **Client ID** e o **Client Secret** que o Strava mostrou.
 3. Clique em **Autorizar no Strava** e confirme, deixando marcada a permissão de ver as atividades.
 4. Todo o histórico é importado em segundo plano (alguns minutos; com muitas corridas, continua sozinho a cada minuto). Depois disso, a cada hora e sempre que o app sincroniza.

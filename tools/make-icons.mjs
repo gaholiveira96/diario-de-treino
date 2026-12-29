@@ -66,8 +66,8 @@ function icon(size, scale, rounded) {
 
 mkdirSync(new URL('../icons/', import.meta.url), { recursive: true });
 const out = name => new URL('../icons/' + name, import.meta.url);
-writeFileSync(out('icon-192.png'), icon(192, 1, false));
-writeFileSync(out('icon-512.png'), icon(512, 1, false));
-writeFileSync(out('icon-maskable-512.png'), icon(512, 0.78, false));
-writeFileSync(out('apple-touch-icon.png'), icon(180, 0.9, false));
+writeFileSync(out('eixo-192.png'), icon(192, 1, false));
+writeFileSync(out('eixo-512.png'), icon(512, 1, false));
+writeFileSync(out('eixo-maskable-512.png'), icon(512, 0.78, false));
+writeFileSync(out('eixo-apple-180.png'), icon(180, 0.9, false));
 console.log('ícones gerados');

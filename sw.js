@@ -1,10 +1,10 @@
 // Service worker: deixa o app abrir sem internet. Troque VERSION a cada publicação.
-const VERSION = 'v3.3.1';
+const VERSION = 'v3.3.2';
 const CACHE = 'treino-' + VERSION;
 const SHELL = [
   './', 'index.html', 'app.css', 'manifest.webmanifest',
   'js/app.js', 'js/db.js', 'js/sync.js', 'js/util.js', 'js/ui.js', 'js/stats.js', 'js/session.js', 'js/views.js', 'js/body.js', 'js/hold.js', 'js/home.js', 'js/life.js', 'js/agenda.js', 'js/lock.js', 'js/money.js', 'js/extrato.js', 'js/finance.js', 'js/food.js', 'js/foods.js', 'js/review.js', 'js/exercises.js',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
+  'icons/eixo-192.png', 'icons/eixo-512.png', 'icons/eixo-apple-180.png',
 ];
 
 self.addEventListener('install', e => {

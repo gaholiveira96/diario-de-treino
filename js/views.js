@@ -602,7 +602,7 @@ function stravaCard() {
             Nome: <code>Eixo pessoal</code> · Categoria: <code>Training</code><br>
             Site: <code>${APP_HOME}</code><br>
             Domínio de retorno da autorização: <code>script.google.com</code><br>
-            Ícone: qualquer imagem (pode usar <a class="ink" href="${APP_HOME}icons/icon-512.png" target="_blank" rel="noopener">este</a>)</div></li>
+            Ícone: qualquer imagem (pode usar <a class="ink" href="${APP_HOME}icons/eixo-512.png" target="_blank" rel="noopener">este</a>)</div></li>
         <li>Na planilha: <b>Eixo → Conectar Strava</b> e cole o <b>Client ID</b> e o <b>Client Secret</b> que o Strava mostrar.</li>
         <li>Clique em <b>Autorizar no Strava</b> e confirme. Todo o histórico de corridas é importado em alguns minutos.</li>
       </ol>
