@@ -698,3 +698,17 @@ label.check input { width: 24px; height: 24px; flex: none; accent-color: var(--a
 .chart.k-fin .line { stroke: var(--k-fin); } .chart.k-fin .dot { stroke: var(--k-fin); } .chart.k-fin .dot.last { fill: var(--k-fin); }
 .btn[disabled] { opacity: .45; pointer-events: none; }
 label.btn { flex-direction: row; font-size: 1.05rem; color: var(--on-accent); cursor: pointer; }
+
+/* ---------- alimentação ---------- */
+:root { --k-comida: #b8520b; --k-venc: #b83a2a; }
+:root[data-theme="dark"] { --k-comida: #ff9f5a; --k-venc: #ff8a7a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --k-comida: #ff9f5a; --k-venc: #ff8a7a; } }
+.c-comida { --k: var(--k-comida); }
+.c-comida .ring .val { stroke: var(--k); } .c-comida .vbar-f { background: var(--k); }
+.mac { display: flex; flex-direction: column; gap: 4px; } .mac .bar { height: 6px; display: block; } .mac:nth-of-type(1) .bar i { background: var(--accent); } .mac:nth-of-type(2) .bar i { background: var(--k-comida); } .mac:nth-of-type(3) .bar i { background: var(--k-meta); }
+.bar.water { display: block; } .bar.water i { background: var(--run); }
+.stepper { display: flex; align-items: flex-end; gap: 10px; } .stepper .btn { height: 58px; min-height: 58px; width: 58px; font-size: 1.5rem; }
+.kpis.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } .kpis.four .kpi { padding: 10px 8px; }
+.li.slim { min-height: 52px; } .meal { display: flex; flex-direction: column; gap: 10px; }
+.cam { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 18px; background: #000; }
+.big-input.center { text-align: center; }

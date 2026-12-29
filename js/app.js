@@ -7,12 +7,13 @@ import * as H from './home.js';
 import * as L from './life.js';
 import { agenda } from './agenda.js';
 import { finance } from './finance.js';
+import { nutrition } from './food.js';
 import { lock, watch } from './lock.js';
 import { renderSession, initRestBar } from './session.js';
 import * as stats from './stats.js';
 import { $, $$, lsGet, debounce } from './util.js';
 
-window.APP_VERSION = "3.1.0";
+window.APP_VERSION = "3.2.0";
 
 window.applyTheme = () => {
   const t = lsGet('cfg', {}).theme || 'dark';
@@ -27,6 +28,7 @@ const routes = [
   [/^#\/financas\/?(.*)$/, () => finance, 'areas', a => `fin/${a.split('/')[0] || 'resumo'}`],
   [/^#?\/?$/, () => H.home, 'home'],
   [/^#\/areas$/, () => H.areasView, 'areas'],
+  [/^#\/comida\/?(.*)$/, () => nutrition, 'areas', a => `comida/${a || 'hoje'}`],
   [/^#\/agenda$/, () => agenda, 'agenda'],
   [/^#\/metas$/, () => L.goals, 'metas'],
   [/^#\/meta\/(.+)$/, () => L.goalDetail, 'metas'],
@@ -50,6 +52,7 @@ const routes = [
 ];
 const SUBS = {
   treino: [['treinos', '#/treinos', 'Treinar'], ['historico', '#/historico', 'Histórico'], ['progresso', '#/progresso', 'Progresso'], ['corridas', '#/corridas', 'Corridas']],
+  comida: [['hoje', '#/comida', 'Hoje'], ['semana', '#/comida/semana', 'Semana'], ['meus', '#/comida/meus', 'Pratos e alimentos']],
   fin: [['resumo', '#/financas', 'Resumo'], ['lancamentos', '#/financas/lancamentos', 'Lançamentos'], ['fixas', '#/financas/fixas', 'Fixas'], ['importar', '#/financas/importar', 'Importar']],
 };
 /** Barra de abas dentro de uma área. Telas de detalhe (uma conta, um cartão) ficam sem ela e com o voltar normal. */

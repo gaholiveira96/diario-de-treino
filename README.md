@@ -17,6 +17,8 @@ Configuração da planilha: veja [SETUP.md](SETUP.md).
 | `js/money.js` | finanças, só as contas: saldo, fatura, parcelas, fixas, projeção |
 | `js/extrato.js` | leitura de extratos OFX e CSV |
 | `js/finance.js` | telas de Finanças |
+| `js/food.js` | alimentação: refeições, meta do dia, pratos, código de barras |
+| `js/foods.js` | 615 alimentos, gerado por `tools/make-foods.mjs` a partir da Tabela TACO (NEPA/UNICAMP) |
 | `js/agenda.js` | Google Agenda, eventos do app e tudo que tem data |
 | `js/lock.js` | bloqueio por PIN |
 | `js/views.js` | área Treino (histórico, rotinas, progresso, exercícios, corridas) e ajustes |

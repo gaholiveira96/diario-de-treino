@@ -7,6 +7,7 @@ import { dayItems, eventSheet, openItem } from './agenda.js';
 import { snapshot, medidaSheet } from './body.js';
 import { startWorkout } from './session.js';
 import { financeTile, txSheet } from './finance.js';
+import { foodTile, addFood } from './food.js';
 import { trainSheet } from './views.js';
 import { esc, $, $$, todayStr, addDays, weekStart, daysBetween, fmtLong, fmtNum, fmtDuration, greeting, lsGet, ic } from './util.js';
 import { modal, toast } from './ui.js';
@@ -24,6 +25,7 @@ export function areas() {
   const dif = c.ms.length > 1 ? c.last.peso - c.ms[c.ms.length - 2].peso : null;
   return [
     { k: 'fin', nome: 'Finanças', icon: 'wallet', href: '#/financas', wide: true, ...financeTile() },
+    { k: 'comida', nome: 'Alimentação', icon: 'food', href: '#/comida', wide: true, ...foodTile() },
     { k: 'treino', nome: 'Treino', icon: 'dumbbell', href: '#/treinos', v: `${week.dias}<small>/${goal}</small>`, sub: 'na semana', pct: week.dias / goal * 100 },
     { k: 'agenda', nome: 'Agenda', icon: 'calendar', href: '#/agenda', v: rest.length || 'Livre', sub: rest.length ? (rest[0].hora ? `${rest[0].hora} ${rest[0].titulo}` : rest[0].titulo) : amanha.length ? `amanhã: ${amanha[0].titulo}` : 'nada marcado hoje', pct: it.length ? (it.length - rest.length) / it.length * 100 : null },
     { k: 'meta', nome: `Metas ${ano}`, icon: 'flag', href: '#/metas', v: metas.length ? (espera ? metas.length : `${ok}<small>/${metas.length}</small>`) : '–', sub: metas.length ? (espera ? `começam ${L.when(`${ano}-01-01`)}` : 'no ritmo') : 'defina as suas', pct: metas.length && !espera ? metas.reduce((a, m) => a + m.pct, 0) / metas.length : null },
@@ -80,7 +82,7 @@ export function home(main, nav) {
 export function areasView(main) {
   const draw = () => {
     main.innerHTML = `<div class="list">${areas().map(a => `<a class="li c-${a.k}" href="${a.href}"><span class="icontile area">${ic(a.icon, 'sm')}</span><span class="li-main"><span class="li-title">${a.nome}</span><span class="li-sub">${esc(a.sub)}</span></span><span class="li-trail"><span class="li-val">${a.v}</span>${ic('chev', 'sm')}</span></a>`).join('')}</div>
-      <p class="small muted center">Alimentação e a revisão da semana são as próximas.</p>
+      <p class="small muted center">A revisão da semana é a próxima.</p>
       <div class="list"><a class="li" href="#/ajustes"><span class="icontile">${ic('sliders', 'sm')}</span><span class="li-main"><span class="li-title">Ajustes</span><span class="li-sub">Planilha, PIN, tema e backup</span></span><span class="li-trail">${ic('chev', 'sm')}</span></a></div>`;
   };
   draw();
@@ -90,7 +92,7 @@ export function areasView(main) {
 /** Botão +: anota qualquer coisa de qualquer tela. */
 export async function addSheet(nav) {
   const a = stats.activeTreino();
-  const O = [['fin', 'wallet', 'Gasto'], ['entrada', 'down', 'Entrada'], ['tarefa', 'check', 'Tarefa'], ['agenda', 'calendar', 'Evento'], ['compra', 'cart', 'Compra'], ['venc', 'bell', 'Vencimento'], ['treino', 'dumbbell', 'Treino'], ['corrida', 'run', 'Corrida'], ['corpo', 'scale', 'Peso']];
+  const O = [['fin', 'wallet', 'Gasto'], ['entrada', 'down', 'Entrada'], ['tarefa', 'check', 'Tarefa'], ['agenda', 'calendar', 'Evento'], ['compra', 'cart', 'Compra'], ['comida', 'food', 'Refeição'], ['treino', 'dumbbell', 'Treino'], ['corrida', 'run', 'Corrida'], ['corpo', 'scale', 'Peso']];
   const pick = await modal({
     title: 'Adicionar',
     body: `${a ? `<button class="choice feature" data-v="volta"><span class="icontile">${ic('play', 'sm')}</span><span class="c-main"><b>Voltar ao treino</b><small>${esc(a.rotina_nome || 'Treino livre')} em andamento</small></span></button>` : ''}
@@ -100,7 +102,7 @@ export async function addSheet(nav) {
   if (pick === 'volta') nav(`#/treino/${a.id}`);
   if (pick === 'fin') await txSheet();
   if (pick === 'entrada') await txSheet({ tipo: 'receita' });
-  if (pick === 'venc') await L.dueSheet();
+  if (pick === 'comida') await addFood();
   if (pick === 'tarefa') await L.taskSheet();
   if (pick === 'agenda') await eventSheet();
   if (pick === 'treino') a ? nav(`#/treino/${a.id}`) : trainSheet(nav);
