@@ -13,11 +13,23 @@ export function config() { const c = lsGet('cfg', {}); return c.url ? { ...c, ur
 /** Tabelas que o script da planilha conhece. Scripts antigos não informam; neles só existiam estas. */
 export const LEGACY_TABLES = ['Treinos', 'Series', 'Corridas', 'Rotinas', 'Exercicios'];
 export function serverTables() { return db.getMeta('serverTables', null) || LEGACY_TABLES; }
+/** Desde a versão 4 o script cria sozinho as abas de que o app precisar. */
+const known = res => (res.versao >= 4 ? db.TABLES : res.tables || LEGACY_TABLES);
+/** A planilha conectada ainda usa um script anterior ao 4 (sem agenda e sem as áreas novas)? */
+export function scriptOutdated() { return isConfigured() && !!db.getMeta('lastSyncAt') && (db.getMeta('scriptV', 0) || 0) < 4; }
+
+let agendaAt = 0, agendaWanted = false;
+/** Pede os eventos do Google Agenda, no máximo a cada 5 minutos. */
+export function wantAgenda(force = false) {
+  if (!isConfigured() || (!force && Date.now() - agendaAt < 300000)) return;
+  agendaWanted = true; if (!force) agendaAt = Date.now(); scheduleSoon(400);
+}
+
 /** Há dados esperando uma versão nova do script da planilha? */
 export function needsScriptUpdate() {
   if (!isConfigured()) return false;
-  const known = serverTables();
-  return [...db.pendingTables()].some(t => !known.includes(t));
+  const server = serverTables();
+  return [...db.pendingTables()].some(t => !server.includes(t));
 }
 export function isConfigured() { const c = config(); return !!(c.url && c.token); }
 export function getStatus() { return { ...status, pending: db.pendingCount(), last: db.getMeta('lastSyncAt') }; }
@@ -55,21 +67,31 @@ export function sync() {
           const ops = db.pendingOps(400, allowed);
           if (!ops.length) break;
           const r = await call('POST', null, { ops: ops.map(o => ({ table: o.table, row: db.toWire(o.table, o.row) })) });
-          if (r.tables) db.setMeta('serverTables', r.tables);
+          if (r.versao || r.tables) db.setMeta('serverTables', known(r));
+          if (ops.some(o => o.table === 'Eventos')) agendaWanted = true; // relê a agenda já com a mudança
           db.ackOps(ops);
         }
       };
       await push();
       const since = db.getMeta('serverSince', 0);
-      const res = await call('GET', { since });
+      const pediu = agendaWanted; agendaWanted = false;
+      const res = await call('GET', { since, ...(pediu ? { agenda: '1' } : {}) });
       const before = serverTables().join();
-      db.setMeta('serverTables', res.tables || LEGACY_TABLES);
+      db.setMeta('serverTables', known(res));
+      const avisava = scriptOutdated();
+      db.setMeta('scriptV', res.versao || 0);
+      if (pediu && res.agenda) {
+        // se a leitura falhar, mantém os últimos eventos conhecidos na tela
+        db.setMeta('agenda', { ok: res.agenda.ok, erro: res.agenda.erro || '', eventos: res.agenda.eventos || db.getMeta('agenda')?.eventos || [], em: new Date().toISOString() });
+        db.emit('Eventos');
+      }
       db.setMeta('strava', res.strava || null);  // null = script anterior à v3
       if (serverTables().join() !== before) await push();
       await db.applyRemote(res.data);
       // margem de 2 min contra diferença de relógio entre execuções
       db.setMeta('serverSince', Math.max(0, res.serverTime - 120000));
       db.setMeta('lastSyncAt', new Date().toISOString());
+      if (avisava !== scriptOutdated()) db.emit('script'); // mostra ou tira o aviso na tela aberta
       setStatus('ok');
     } catch (err) {
       setStatus('error', err.message || String(err));
@@ -89,13 +111,13 @@ export async function testConnection(url, token) {
   return true;
 }
 
-export function scheduleSoon() { clearTimeout(timer); timer = setTimeout(sync, 2500); }
+export function scheduleSoon(ms = 2500) { clearTimeout(timer); timer = setTimeout(sync, ms); }
 
 export function start() {
   db.setChangeHook(() => { scheduleSoon(); statusListeners.forEach(fn => fn(getStatus())); });
   window.addEventListener('online', () => sync());
   window.addEventListener('offline', () => setStatus('offline'));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wantAgenda(); sync(); } });
   setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 90000);
   sync();
 }

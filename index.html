@@ -3,14 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Diário de Treino</title>
-  <meta name="description" content="Controle pessoal de treinos de musculação e corrida.">
-  <meta name="theme-color" content="#0b0c0f" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f2f3f5" media="(prefers-color-scheme: light)">
+  <title>Eixo</title>
+  <meta name="description" content="Treino, agenda, metas, tarefas e hábitos em um lugar só.">
+  <meta name="theme-color" content="#0b0c0f">
+  <script>
+    // antes de desenhar: tema certo e, com PIN, nada aparece atrás do bloqueio
+    try {
+      var t = (JSON.parse(localStorage.getItem('cfg')) || {}).theme || 'dark';
+      if (t !== 'auto') document.documentElement.setAttribute('data-theme', t);
+      if (localStorage.getItem('pin')) document.documentElement.classList.add('locked');
+    } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+  </script>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Treino">
+  <meta name="apple-mobile-web-app-title" content="Eixo">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -24,11 +31,12 @@
     (function () {
       function help(blocked) {
         if (window.__booted) return;
+        document.documentElement.classList.remove('locked');
         var m = document.getElementById('main'); if (!m) return;
         m.innerHTML = '<div class="card" style="margin-top:24px"><b style="font-size:1.1rem">' +
           (blocked ? 'Feche as outras abas do app' : 'O app demorou para abrir') + '</b><p class="small muted">' +
           (blocked
-            ? 'Uma versão antiga do Diário de Treino está aberta em outra aba ou janela (por exemplo, no Chrome) e impede a atualização. Feche essa aba e toque em Tentar de novo. Seus dados estão salvos.'
+            ? 'Uma versão antiga do app está aberta em outra aba ou janela (por exemplo, no Chrome) e impede a atualização. Feche essa aba e toque em Tentar de novo. Seus dados estão salvos.'
             : 'Pode ter sido uma falha momentânea da internet. Seus dados estão salvos neste aparelho. Se continuar, feche outras abas do app no Chrome.') +
           '</p><button class="btn primary block" onclick="location.reload()">Tentar de novo</button></div>';
       }
@@ -76,6 +84,12 @@
       <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></symbol>
       <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
       <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5M4 4v4.5h4.5"/><path d="M12 8v4.5l3 1.8"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4.5h12l-2.5 4 2.5 4h-12"/></symbol>
+      <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 11h10l2-7.5H6.3"/><circle cx="9" cy="19" r="1.4"/><circle cx="16.5" cy="19" r="1.4"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 21h4"/></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 11V9.5a3 3 0 0 1 3-3h12M16 3.5l3 3-3 3M20 13v1.500a3 3 0 0 1-3 3H5M8 20.500l-3-3 3-3"/></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.500V7.500a3.5 3.5 0 0 1 7 0v3M12 14.500v2"/></symbol>
       <symbol id="i-scale" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M8 10a5.5 5.5 0 0 1 8 0"/><path d="m12 11.5 1.6-2.3"/></symbol>
       <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
       <symbol id="i-body" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2"/><path d="M5 8.5h14M12 8.5v5.5M12 14l-3 7M12 14l3 7"/></symbol>
@@ -87,14 +101,15 @@
     <h1 id="title"></h1>
     <button id="sync" class="icon-btn sync-btn" aria-label="Sincronização e ajustes"><svg class="ic"><use href="#i-sliders"/></svg><span class="sync-dot none" id="syncdot"></span></button>
   </header>
+  <nav id="sub" class="subnav" aria-label="Treino" hidden><a href="#/treinos" data-sub="treinos">Treinar</a><a href="#/historico" data-sub="historico">Histórico</a><a href="#/progresso" data-sub="progresso">Progresso</a><a href="#/corridas" data-sub="corridas">Corridas</a></nav>
   <main id="main"><p class="empty">Carregando…</p></main>
   <div id="rest" class="rest" hidden></div>
   <nav id="tabs" class="tabs" aria-label="Navegação">
     <a href="#/" data-tab="home"><svg class="ic"><use href="#i-home"/></svg><span>Início</span></a>
-    <a href="#/historico" data-tab="historico"><svg class="ic"><use href="#i-calendar"/></svg><span>Histórico</span></a>
-    <button id="fab" class="fab" aria-label="Treinar"><svg class="ic"><use href="#i-dumbbell"/></svg></button>
-    <a href="#/progresso" data-tab="progresso"><svg class="ic"><use href="#i-chart"/></svg><span>Progresso</span></a>
-    <a href="#/corridas" data-tab="corridas"><svg class="ic"><use href="#i-run"/></svg><span>Corridas</span></a>
+    <a href="#/agenda" data-tab="agenda"><svg class="ic"><use href="#i-calendar"/></svg><span>Agenda</span></a>
+    <button id="fab" class="fab" aria-label="Adicionar"><svg class="ic"><use href="#i-plus"/></svg></button>
+    <a href="#/metas" data-tab="metas"><svg class="ic"><use href="#i-flag"/></svg><span>Metas</span></a>
+    <a href="#/areas" data-tab="areas"><svg class="ic"><use href="#i-grid"/></svg><span>Áreas</span></a>
   </nav>
 </body>
 </html>

@@ -6,10 +6,11 @@ import { startWorkout, newPastWorkout } from './session.js';
 import { GROUPS } from './exercises.js';
 import {
   esc, $, $$, uid, num, todayStr, addDays, weekStart, parseDate, fmtDate, fmtKg, fmtNum, fmtTon, fmtDuration, parseDuration,
-  fmtPace, relDay, e1rm, isWork, MONTHS, lsGet, lsSet, download, SET_TYPES, ic, fmtLong, greeting, WEEKDAY_SHORT, fmtSet, parseTempo,
+  fmtPace, relDay, e1rm, isWork, MONTHS, lsGet, lsSet, download, SET_TYPES, ic, fmtLong, WEEKDAY_SHORT, fmtSet, parseTempo,
 } from './util.js';
 import { toast, modal, confirmBox, choose, pickExercise, editExercise, lineChart, hbars, vbars, ring } from './ui.js';
 import { progressSwitch, homeBodyCard, medidaSheet } from "./body.js";
+import { hasPin, setPin, removePin } from './lock.js';
 
 const goal = () => Number(lsGet('cfg', {}).goal || 5);
 const routinesSorted = () => db.all('Rotinas').sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
@@ -87,9 +88,9 @@ export async function trainSheet(nav) {
   if (pick === 'routines') nav(routinesSorted().length ? '#/rotinas' : '#/rotina/nova');
 }
 
-/* ---------------- Início ---------------- */
+/* ---------------- Área Treino ---------------- */
 
-export function home(main, nav) {
+export function train(main, nav) {
   const active = stats.activeTreino();
   const next = stats.nextRoutine();
   const ws = weekStart();
@@ -142,8 +143,6 @@ export function home(main, nav) {
   const left = Math.max(0, g - done);
 
   main.innerHTML = `
-    <div class="greet"><span class="eyebrow">${esc(fmtLong(todayStr()))}</span></div>
-    ${!sync.isConfigured() ? `<a class="banner" href="#/ajustes"><span class="icontile">${ic('sheet', 'sm')}</span><span class="grow"><b>Conecte sua planilha</b><span class="small muted">Seus treinos estão só neste aparelho.</span></span>${ic('chev', 'sm')}</a>` : ''}
     ${hero}
 
     <section class="card">
@@ -196,7 +195,7 @@ export function home(main, nav) {
     if (act === 'choose') trainSheet(nav);
     if (act === "weigh") medidaSheet();
   };
-  return { title: `${greeting()}.`, docTitle: 'Diário de Treino', refresh: () => { clearInterval(clock); home(main, nav); }, cleanup: () => clearInterval(clock) };
+  return { title: 'Treino', refresh: () => { clearInterval(clock); train(main, nav); }, cleanup: () => clearInterval(clock) };
 }
 
 /* ---------------- Histórico ---------------- */
@@ -599,11 +598,11 @@ function stravaCard() {
       <ol class="small" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">
         <li>Abra <b>strava.com/settings/api</b> e crie um aplicativo:
           <div class="tiny muted" style="margin-top:4px;line-height:1.6">
-            Nome: <code>Diário de Treino pessoal</code> · Categoria: <code>Training</code><br>
+            Nome: <code>Eixo pessoal</code> · Categoria: <code>Training</code><br>
             Site: <code>${APP_HOME}</code><br>
             Domínio de retorno da autorização: <code>script.google.com</code><br>
             Ícone: qualquer imagem (pode usar <a class="ink" href="${APP_HOME}icons/icon-512.png" target="_blank" rel="noopener">este</a>)</div></li>
-        <li>Na planilha: <b>Diário de Treino → Conectar Strava</b> e cole o <b>Client ID</b> e o <b>Client Secret</b> que o Strava mostrar.</li>
+        <li>Na planilha: <b>Eixo → Conectar Strava</b> e cole o <b>Client ID</b> e o <b>Client Secret</b> que o Strava mostrar.</li>
         <li>Clique em <b>Autorizar no Strava</b> e confirme. Todo o histórico de corridas é importado em alguns minutos.</li>
       </ol>
       <a class="btn soft block" href="https://www.strava.com/settings/api" target="_blank" rel="noopener">Abrir configurações de API do Strava</a>`;
@@ -613,7 +612,7 @@ function stravaCard() {
       ? `${head('danger', 'x', 'Strava: algo deu errado', esc(sv.error))}`
       : head('strava', 'check', `Strava conectado${sv.athlete ? ` · ${esc(sv.athlete)}` : ''}`,
         sv.importing ? 'Importando seu histórico de corridas… elas vão aparecendo em Corridas.' : `${n} corrida${n === 1 ? '' : 's'} importada${n === 1 ? '' : 's'} · última busca ${when}`);
-    body += `<p class="tiny muted">O app busca corridas novas de hora em hora e sempre que você sincroniza. Para desconectar: menu <b>Diário de Treino → Desconectar Strava</b> na planilha.</p>`;
+    body += `<p class="tiny muted">O app busca corridas novas de hora em hora e sempre que você sincroniza. Para desconectar: menu <b>Eixo → Desconectar Strava</b> na planilha.</p>`;
   }
   return `<section class="card">${body}</section>`;
 }
@@ -629,15 +628,15 @@ export function settings(main, nav) {
       : st.state === 'offline' ? ['warn', 'cloud', 'Sem internet', 'Os registros serão enviados quando voltar.']
       : st.state === 'syncing' ? ['run', 'refresh', 'Sincronizando…', '']
       : ['accent', 'check', 'Sincronizado com a planilha', st.last ? `Última vez ${new Date(st.last).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ''];
-    const theme = cfg.theme || 'auto';
+    const theme = cfg.theme || 'dark';
     main.innerHTML = `
       <div class="group-title">Planilha</div>
-      ${sync.needsScriptUpdate() ? `<section class="card" style="border-color:color-mix(in srgb, var(--warn) 45%, transparent)">
+      ${sync.needsScriptUpdate() || sync.scriptOutdated() ? `<section class="card" style="border-color:color-mix(in srgb, var(--warn) 45%, transparent)">
         <div class="status-card"><span class="icontile warn">${ic('sheet')}</span><div class="grow"><b>Atualize o script da planilha</b>
-          <div class="small muted">O app ganhou a aba Corpo. Seus registros de peso e perfil estão guardados neste celular e sobem assim que a planilha tiver a versão nova do script.</div></div></div>
+          <div class="small muted">Liga o Google Agenda e guarda na planilha metas, tarefas, hábitos, vencimentos e compras. Até lá, tudo isso fica salvo neste celular. É a última vez: daqui em diante o script cria as abas novas sozinho.</div></div></div>
         <ol class="small" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px">
-          <li>Na planilha: <b>Extensões → Apps Script</b>, apague tudo e cole o <b>Code.gs</b> novo. Salve.</li>
-          <li>Escolha a função <b>setup</b> e clique em <b>Executar</b> (cria as abas Medidas e Perfil; não apaga nada).</li>
+          <li>No computador, na planilha: <b>Extensões → Apps Script</b>, apague tudo e cole o <b>Code.gs</b> novo. Salve.</li>
+          <li>Escolha a função <b>setup</b>, clique em <b>Executar</b> e autorize o acesso à agenda. Nada é apagado.</li>
           <li><b>Implantar → Gerenciar implantações → ✏️ → Versão: Nova versão → Implantar</b>. A URL continua a mesma.</li>
         </ol>
         <a class="btn soft block" href="https://github.com/gaholiveira96/diario-de-treino/blob/main/apps-script/Code.gs" target="_blank" rel="noopener">${ic('copy', 'sm')} Abrir o Code.gs novo</a>
@@ -650,7 +649,7 @@ export function settings(main, nav) {
         <details ${configured ? '' : 'open'}>
           <summary class="small muted" style="cursor:pointer;padding:4px 0">${configured ? 'Trocar planilha ou chave' : 'Conectar manualmente'}</summary>
           <div class="stack" style="margin-top:10px">
-            <p class="muted small">O mais fácil é abrir no celular o link que o menu <b>Diário de Treino</b> da planilha gera. Ou cole a URL do App da Web (termina em <code>/exec</code>) e a chave.</p>
+            <p class="muted small">O mais fácil é abrir no celular o link que o menu <b>Eixo</b> da planilha gera. Ou cole a URL do App da Web (termina em <code>/exec</code>) e a chave.</p>
             <label>URL do script<input id="cf-url" value="${esc(cfg.url || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
             <label>Chave<input id="cf-token" value="${esc(cfg.token || '')}" autocomplete="off"></label>
             <button class="btn primary block" data-act="save">Salvar e testar</button>
@@ -660,7 +659,14 @@ export function settings(main, nav) {
 
       ${configured && db.getMeta('strava', null)?.connected ? stravaCard() : ''}
 
-      <div class="group-title">Treino</div>
+      <div class="group-title">Segurança</div>
+      <section class="card">
+        <div class="status-card"><span class="icontile ${hasPin() ? 'accent' : ''}">${ic('lock')}</span><div class="grow"><b>${hasPin() ? 'PIN ativado' : 'Bloquear com PIN'}</b>
+          <div class="small muted">${hasPin() ? 'Pede ao abrir e depois de 3 minutos fora do app. Durante um treino, não pede.' : 'Para ninguém ver seus dados se pegar seu celular desbloqueado.'}</div></div></div>
+        <div class="row"><button class="btn soft sm grow" data-act="pin">${hasPin() ? 'Trocar PIN' : 'Criar PIN'}</button>${hasPin() ? '<button class="btn soft sm grow" data-act="unpin">Desativar</button>' : ''}</div>
+      </section>
+
+      <div class="group-title">Aparência e treino</div>
       <section class="card">
         <div class="grid2">
           <label>Descanso padrão (s)<input id="cf-rest" inputmode="numeric" value="${esc(cfg.rest || 90)}" class="center"></label>
@@ -684,7 +690,7 @@ export function settings(main, nav) {
         <p class="muted small">Apaga os dados guardados neste celular. O que já foi para a planilha não é afetado e volta na próxima sincronização.</p>
         <button class="btn danger block" data-act="wipe">${ic('trash', 'sm')} Apagar dados locais</button>
       </section>
-      <p class="version">Diário de Treino · v<span id="ver"></span></p>`;
+      <p class="version">Eixo · v<span id="ver"></span></p>`;
     $('#ver', main).textContent = window.APP_VERSION || '';
   };
 
@@ -717,7 +723,9 @@ export function settings(main, nav) {
         toast('Conectado!'); sync.resetSince(); await sync.sync(); draw();
       } catch (err) { modal({ title: 'Não consegui conectar', body: `<p>${esc(err.message)}</p>`, actions: [{ label: 'OK', value: 1 }] }); }
     }
-    if (act === 'sync') { await sync.sync(); draw(); }
+    if (act === 'pin') { await setPin(); draw(); }
+    if (act === 'unpin') { await removePin(); draw(); }
+    if (act === 'sync') { sync.wantAgenda(true); await sync.sync(); if (sync.scriptOutdated()) toast('A planilha ainda está com o script antigo'); draw(); }
     if (act === 'full') { sync.resetSince(); await sync.sync(); toast('Dados baixados da planilha'); draw(); }
     if (act === 'csv') {
       const tmap = new Map(db.all('Treinos').map(t => [t.id, t]));
@@ -727,7 +735,7 @@ export function settings(main, nav) {
     }
     if (act === 'csvbody') download(`medidas-${todayStr()}.csv`, csv(db.all('Medidas').sort((a, b) => a.data.localeCompare(b.data)), ['data', 'peso', 'gordura', 'cintura', 'observacao']), 'text/csv');
     if (act === 'csvrun') download(`corridas-${todayStr()}.csv`, csv(db.all('Corridas'), ['data', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'observacao']), 'text/csv');
-    if (act === 'json') download(`backup-treinos-${todayStr()}.json`, JSON.stringify(db.dump()), 'application/json');
+    if (act === 'json') download(`backup-eixo-${todayStr()}.json`, JSON.stringify(db.dump()), 'application/json');
     if (act === 'wipe') {
       const pend = db.pendingCount();
       if (!(await confirmBox(pend ? `Há ${pend} alteração(ões) que ainda NÃO foram para a planilha e serão perdidas. Apagar mesmo assim?` : 'Apagar os dados deste aparelho?', 'Apagar', true))) return;

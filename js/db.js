@@ -1,6 +1,7 @@
 // Armazenamento local (IndexedDB) com cópia em memória e fila de envio para a planilha.
-export const TABLES = ['Treinos', 'Series', 'Corridas', 'Rotinas', 'Exercicios', 'Medidas', 'Perfil'];
-const NUMERIC = new Set(['ordem_exercicio', 'ordem_serie', 'peso', 'reps', 'rpe', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'ordem', 'gordura', 'cintura', 'altura', 'atividade', 'tempo_seg']);
+export const TABLES = ['Treinos', 'Series', 'Corridas', 'Rotinas', 'Exercicios', 'Medidas', 'Perfil',
+  'Metas', 'MetaRegistros', 'Tarefas', 'Habitos', 'HabitosFeitos', 'Vencimentos', 'Compras', 'Eventos'];
+const NUMERIC = new Set(['ordem_exercicio', 'ordem_serie', 'peso', 'reps', 'rpe', 'distancia_km', 'duracao_seg', 'fc_media', 'elevacao_m', 'ordem', 'gordura', 'cintura', 'altura', 'atividade', 'tempo_seg', 'alvo', 'inicial', 'valor', 'avisar_dias']);
 
 const state = Object.fromEntries(TABLES.map(t => [t, new Map()]));
 const queue = new Map();   // "Tabela:id" -> versão
@@ -14,7 +15,7 @@ function tx(stores, mode = 'readonly') { return idb.transaction(stores, mode); }
 
 export async function open() {
   idb = await new Promise((res, rej) => {
-    const r = indexedDB.open('diario-treino', 2);
+    const r = indexedDB.open('diario-treino', 3);
     r.onupgradeneeded = () => {
       const db = r.result;
       TABLES.forEach(t => { if (!db.objectStoreNames.contains(t)) db.createObjectStore(t, { keyPath: 'id' }); });
@@ -47,7 +48,7 @@ export async function open() {
 
 export function onChange(fn) { listeners.push(fn); return () => { listeners = listeners.filter(f => f !== fn); }; }
 export function setChangeHook(fn) { changeHook = fn; }
-function emit(table) { listeners.forEach(fn => fn(table)); }
+export function emit(table) { listeners.forEach(fn => fn(table)); }
 
 export function all(table) { return [...state[table].values()].filter(r => !r.excluido); }
 export function get(table, id) { const r = state[table].get(id); return r && !r.excluido ? r : null; }

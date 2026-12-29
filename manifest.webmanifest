@@ -1,7 +1,7 @@
 {
-  "name": "Diário de Treino",
-  "short_name": "Treino",
-  "description": "Controle pessoal de treinos de musculação e corrida.",
+  "name": "Eixo",
+  "short_name": "Eixo",
+  "description": "Treino, agenda, metas, tarefas e hábitos em um lugar só.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",
@@ -15,7 +15,8 @@
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Registrar corrida", "url": "./#/corrida/nova" },
-    { "name": "Histórico", "url": "./#/historico" }
+    { "name": "Tarefas", "url": "./#/tarefas" },
+    { "name": "Compras", "url": "./#/compras" },
+    { "name": "Treinar", "url": "./#/treinos" }
   ]
 }

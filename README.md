@@ -1,6 +1,6 @@
-# Diário de Treino
+# Eixo
 
-App pessoal (PWA) para registrar musculação e corrida pelo celular. Sem servidor e sem plataforma paga:
+App pessoal (PWA) para organizar treino, agenda, metas, tarefas, hábitos, vencimentos e compras. Nasceu como Diário de Treino. Sem servidor e sem plataforma paga:
 
 - **App:** HTML/CSS/JS puro, sem build, hospedado no GitHub Pages.
 - **Dados:** ficam no celular (IndexedDB, funciona sem internet) e são sincronizados com uma **planilha do Google Sheets** sua, via Apps Script (`apps-script/Code.gs`).
@@ -12,15 +12,21 @@ Configuração da planilha: veja [SETUP.md](SETUP.md).
 |---|---|
 | `index.html`, `app.css` | casca do app |
 | `js/app.js` | inicialização e rotas |
-| `js/views.js` | telas: início, histórico, rotinas, progresso, exercícios, corridas, ajustes |
+| `js/home.js` | painel do início, tela Áreas e botão + |
+| `js/life.js` | metas, tarefas, hábitos, vencimentos e compras |
+| `js/agenda.js` | Google Agenda, eventos do app e tudo que tem data |
+| `js/lock.js` | bloqueio por PIN |
+| `js/views.js` | área Treino (histórico, rotinas, progresso, exercícios, corridas) e ajustes |
 | `js/session.js` | treino ao vivo, edição de treino, cronômetro de descanso |
 | `js/hold.js` | temporizador e cronômetro das séries isométricas, sons |
 | `js/body.js` | corpo: perfil, peso, metabolismo basal (Mifflin-St Jeor / Katch-McArdle) e gráficos |
 | `js/stats.js` | consultas: recordes, 1RM (Epley), volume, grupos parados |
 | `js/db.js` / `js/sync.js` | armazenamento local + fila de envio / sincronização com a planilha |
 | `js/exercises.js` | biblioteca base (~160 exercícios) |
-| `apps-script/Code.gs` | backend na planilha |
+| `apps-script/Code.gs` | backend na planilha: cria as abas sozinho e liga o Google Agenda |
+| `apps-script/Strava.gs` | opcional, importa corridas do Strava (em stand-by) |
 | `tools/test-strava.mjs` | testa o Code.gs (importação do Strava) com Google e Strava simulados |
+| `tools/test-script.mjs` | testa o Code.gs com planilha e agenda simuladas |
 | `tools/serve.mjs` | servidor local com planilha simulada (`node tools/serve.mjs`, chave `teste`, URL `http://localhost:5190/mock/exec`) |
 
 ## Publicar uma nova versão

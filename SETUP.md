@@ -4,7 +4,7 @@ Faça no computador, logado na sua conta Google pessoal.
 
 ## 1. Criar a planilha
 1. Abra <https://sheets.new> — cria uma planilha em branco.
-2. Dê um nome, por exemplo **Diário de Treino**.
+2. Dê um nome, por exemplo **Eixo**.
 
 ## 2. Colar o script
 1. Na planilha: **Extensões → Apps Script**.
@@ -28,8 +28,8 @@ Faça no computador, logado na sua conta Google pessoal.
 > "Qualquer pessoa" é necessário para o celular conseguir falar com a planilha sem login. Mesmo assim, ninguém grava nada sem a chave secreta que o `setup` criou.
 
 ## 5. Conectar o celular
-1. Recarregue a planilha (F5). Aparece o menu **Diário de Treino**.
-2. **Diário de Treino → Gerar link de conexão do celular**, cole a URL `/exec` e confirme.
+1. Recarregue a planilha (F5). Aparece o menu **Eixo**.
+2. **Eixo → Gerar link de conexão do celular**, cole a URL `/exec` e confirme.
 3. Copie o link que aparece, mande para você mesmo (WhatsApp/e-mail) e **abra no celular, no Chrome**.
 4. O app abre, conecta e mostra "Planilha conectada ✅".
 
@@ -44,19 +44,20 @@ No Chrome do celular: menu **⋮ → Adicionar à tela inicial → Instalar**.
 3. **Implantar → Gerenciar implantações → ✏️ → Versão: Nova versão → Implantar**. A URL continua a mesma, não precisa reconectar o celular.
 
 Histórico de versões do script:
+- **v4** (dez/2026): o script passa a criar sozinho as abas e colunas de que o app precisar, então **áreas novas não exigem mais trocar o código**. Lê o Google Agenda e cria nele os eventos feitos no app. Ao rodar o `setup`, o Google pede autorização para a agenda. O Strava foi para um arquivo separado e opcional, e a permissão dele deixou de ser pedida.
 - **v2** (dez/2026): abas **Medidas** e **Perfil** (peso, % de gordura, cintura, altura, nascimento). Enquanto a planilha estiver no v1, o app guarda essas informações no celular e avisa em Ajustes; elas sobem sozinhas depois da atualização.
 - **v3** (dez/2026): importação de corridas do **Strava**. Acrescenta as colunas `nome`, `origem` e `strava_id` no fim da aba Corridas (as linhas antigas não mudam). Ao rodar o `setup`, o Google pede autorização de novo, agora também para "conectar a um serviço externo" e "executar quando você não estiver presente" — é o acesso ao Strava e a busca de hora em hora.
 
 ## Strava (opcional)
 Só corridas (Run, Trail Run e esteira/Virtual Run); pedal, caminhada e musculação são ignorados. Somente leitura: nada é enviado ao Strava.
 
-1. Com o script na **v3**, abra <https://www.strava.com/settings/api> e crie um aplicativo:
-   - **Nome:** `Diário de Treino pessoal` (o Strava não aceita a palavra "Strava" no nome)
+1. No Apps Script, crie um segundo arquivo com o conteúdo de `apps-script/Strava.gs`, publique uma nova versão e abra <https://www.strava.com/settings/api> e crie um aplicativo:
+   - **Nome:** `Eixo pessoal` (o Strava não aceita a palavra "Strava" no nome)
    - **Categoria:** Training
    - **Site:** `https://gaholiveira96.github.io/diario-de-treino/`
    - **Domínio de retorno da autorização:** `script.google.com`
    - **Ícone:** qualquer imagem (pode usar `icons/icon-512.png` deste repositório)
-2. Na planilha: **Diário de Treino → Conectar Strava**. Cole a URL `/exec` (se pedir), o **Client ID** e o **Client Secret** que o Strava mostrou.
+2. Na planilha: **Eixo → Conectar Strava**. Cole a URL `/exec` (se pedir), o **Client ID** e o **Client Secret** que o Strava mostrou.
 3. Clique em **Autorizar no Strava** e confirme, deixando marcada a permissão de ver as atividades.
 4. Todo o histórico é importado em segundo plano (alguns minutos; com muitas corridas, continua sozinho a cada minuto). Depois disso, a cada hora e sempre que o app sincroniza.
 

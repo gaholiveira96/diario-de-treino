@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const code = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
+const code = ['Code', 'Strava'].map(f => readFileSync(new URL(`../apps-script/${f}.gs`, import.meta.url), 'utf8')).join('\n');
 
 /* ---------- Google falso ---------- */
 class Range {
@@ -17,7 +17,8 @@ class Sheet {
   constructor(name) { this.name = name; this.data = []; }
   getName() { return this.name; }
   getLastRow() { let n = this.data.length; while (n && !(this.data[n - 1] || []).some(x => x !== '' && x != null)) n--; return n; }
-  getMaxRows() { return 1000; }
+  getMaxRows() { return 1000; } getMaxColumns() { return 26; } getLastColumn() { return Math.max(0, ...this.data.map(r => (r || []).length)); }
+  insertColumnsAfter() {} insertRowsAfter() {}
   getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
   setFrozenRows() {} hideColumns() {}
 }
@@ -79,7 +80,7 @@ const ctx = {
   PropertiesService: { getScriptProperties: () => propsSvc },
   LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock: () => {}, releaseLock: () => {} }) },
   ScriptApp: { getProjectTriggers: () => triggers, newTrigger: trig, deleteTrigger: t => { triggers = triggers.filter(x => x !== t); } },
-  UrlFetchApp,
+  UrlFetchApp, CalendarApp: { getDefaultCalendar: () => ({ getName: () => 'x' }) },
   Utilities: { getUuid: () => 'aaaaaaaa-bbbb-cccc-dddd-' + Math.random().toString(16).slice(2, 14), formatDate: (d) => d.toISOString().slice(0, 10) },
   Logger: { log: () => {} },
   HtmlService: { createHtmlOutput: html => ({ html, setTitle() { return this; }, setWidth() { return this; }, setHeight() { return this; } }) },

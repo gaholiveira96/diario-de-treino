@@ -546,7 +546,7 @@ export function renderSession(main, nav, id) {
   return {
     title: live ? 'Treinando' : 'Editar treino',
     // atualiza quando chegam dados novos da planilha, sem atrapalhar quem está digitando
-    refresh: () => { if (!document.activeElement?.matches('input, textarea')) { draft = loadLayout(db.get('Treinos', id) || t); render(); } },
+    refresh: () => { if (!db.get('Treinos', id)) { nav('#/', true); return; } if (!document.activeElement?.matches('input, textarea')) { draft = loadLayout(db.get('Treinos', id) || t); render(); } },
     cleanup: () => { clearInterval(clock); keepAwake(false); document.removeEventListener('visibilitychange', onVis); main.onclick = null; main.onchange = null; },
   };
 }
